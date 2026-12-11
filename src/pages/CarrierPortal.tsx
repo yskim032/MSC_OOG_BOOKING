@@ -49,6 +49,32 @@ import { BookingHistoryModal } from '../components/BookingHistoryModal';
 type TabMode = 'DASHBOARD' | 'SETTINGS';
 type ViewMode = 'GROUPED' | 'FLAT';
 
+const SERVICE_COLOR_PALETTE = [
+  { badge: 'bg-sky-600 text-white', rowBg: 'bg-sky-50/75' },
+  { badge: 'bg-indigo-600 text-white', rowBg: 'bg-indigo-50/75' },
+  { badge: 'bg-emerald-600 text-white', rowBg: 'bg-emerald-50/75' },
+  { badge: 'bg-amber-600 text-white', rowBg: 'bg-amber-50/75' },
+  { badge: 'bg-violet-600 text-white', rowBg: 'bg-violet-50/75' },
+  { badge: 'bg-teal-600 text-white', rowBg: 'bg-teal-50/75' },
+  { badge: 'bg-orange-600 text-white', rowBg: 'bg-orange-50/75' },
+  { badge: 'bg-cyan-700 text-white', rowBg: 'bg-cyan-50/75' },
+  { badge: 'bg-fuchsia-600 text-white', rowBg: 'bg-fuchsia-50/75' },
+  { badge: 'bg-lime-700 text-white', rowBg: 'bg-lime-50/75' },
+];
+
+function getServiceColor(serviceName: string, orderedServices: string[]) {
+  const clean = (serviceName || '').trim().toUpperCase();
+  const idx = orderedServices.indexOf(clean);
+  if (idx >= 0) {
+    return SERVICE_COLOR_PALETTE[idx % SERVICE_COLOR_PALETTE.length];
+  }
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  }
+  return SERVICE_COLOR_PALETTE[hash % SERVICE_COLOR_PALETTE.length];
+}
+
 interface VesselGroup {
   key: string;
   service: string;
@@ -590,7 +616,17 @@ export const CarrierPortal: React.FC = () => {
                   isFieldChanged(b, 'service')
                 )}`}
               >
-                {b.service || '-'}
+                {b.service ? (
+                  <span
+                    className={`inline-block rounded px-2 py-0.5 text-[11px] font-bold ${
+                      getServiceColor(b.service, servicesInBookings).badge
+                    }`}
+                  >
+                    {b.service}
+                  </span>
+                ) : (
+                  '-'
+                )}
               </td>
               <td
                 rowSpan={rowCount}
@@ -1181,15 +1217,19 @@ export const CarrierPortal: React.FC = () => {
                     {renderColGroup(false)}
                     {renderTableHeader(false)}
                     <tbody>
-                      {vesselGroups.map((grp) => (
-                        <React.Fragment key={grp.key}>
-                          <tr className="border-y border-slate-300 bg-slate-100/95">
-                            <td colSpan={16} className="px-4 py-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                  <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">
-                                    {grp.service}
-                                  </span>
+                      {vesselGroups.map((grp) => {
+                        const svcColor = getServiceColor(grp.service, servicesInBookings);
+                        return (
+                          <React.Fragment key={grp.key}>
+                            <tr className={`border-y border-slate-300 ${svcColor.rowBg}`}>
+                              <td colSpan={16} className="px-4 py-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <span
+                                      className={`rounded px-2.5 py-0.5 text-xs font-bold shadow-2xs ${svcColor.badge}`}
+                                    >
+                                      {grp.service}
+                                    </span>
                                   <span className="text-sm font-bold text-slate-900">
                                     {grp.vesselName}
                                   </span>
@@ -1265,7 +1305,8 @@ export const CarrierPortal: React.FC = () => {
                           </tr>
                           {grp.bookings.map(renderExcelRows)}
                         </React.Fragment>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
