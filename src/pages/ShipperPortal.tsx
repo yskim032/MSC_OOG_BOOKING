@@ -197,7 +197,7 @@ export const ShipperPortal: React.FC = () => {
     e.preventDefault();
     const clean = normalizeGpcNumber(gpcInput);
     if (!clean) {
-      setErrorMsg('이메일로 안내받으신 GPC 넘버를 입력해 주세요. (예: GPSKRB123)');
+      setErrorMsg('이메일로 안내받으신 GPC 넘버를 입력해 주세요. (예: GPCKR123)');
       return;
     }
     setErrorMsg(null);
@@ -364,7 +364,7 @@ export const ShipperPortal: React.FC = () => {
               <p className="mt-2 text-sm leading-relaxed text-slate-500">
                 MSC KOREA로부터 이메일로 발급받으신 고유 시퀀스 번호(예:{' '}
                 <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
-                  GPSKRB123
+                  GPCKR123
                 </code>
                 )를 입력하시면 해당 건의 화물 제원, 모선, OOG/BBK 정보를 입력 및 수정하실 수 있습니다.
               </p>
@@ -378,7 +378,7 @@ export const ShipperPortal: React.FC = () => {
                     type="text"
                     value={gpcInput}
                     onChange={(e) => setGpcInput(e.target.value.toUpperCase())}
-                    placeholder="예: GPSKRB123"
+                    placeholder="예: GPCKR123"
                     className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-3.5 font-mono text-base font-semibold tracking-wider text-slate-900 uppercase transition outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-500/10"
                     autoFocus
                   />

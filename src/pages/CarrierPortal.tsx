@@ -1216,7 +1216,7 @@ export const CarrierPortal: React.FC = () => {
                   required
                   value={newGpcNumber}
                   onChange={(e) => setNewGpcNumber(e.target.value.toUpperCase())}
-                  placeholder="예: GPSKRB123"
+                  placeholder="예: GPCKR123"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase outline-none focus:border-sky-500"
                 />
               </div>
