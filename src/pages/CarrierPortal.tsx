@@ -38,6 +38,7 @@ import {
   DEFAULT_SERVICES,
   EQUIPMENT_TYPES,
   formatClassificationLabel,
+  getBbkItems,
   getOogItems,
   summarizeOogItems,
 } from '../utils/oogCalculator';
@@ -150,12 +151,11 @@ export const CarrierPortal: React.FC = () => {
     let killTeu = 0;
     filteredBookings.forEach((b) => {
       if (b.hasUnreviewedChanges) changedCount += 1;
-      if (b.cargoType === 'OOG') {
-        const sum = summarizeOogItems(getOogItems(b));
-        baseTeu += sum.baseTeu;
-        killTeu += sum.killTeu;
-      } else if (b.cargoType === 'BBK' && b.bbk) {
-        killTeu += b.bbk.slotKill;
+      const sum = summarizeOogItems(getOogItems(b));
+      baseTeu += sum.baseTeu;
+      killTeu += sum.killTeu;
+      if (b.bbk) {
+        killTeu += b.bbk.slotKill || 0;
       }
     });
     return {
@@ -191,14 +191,13 @@ export const CarrierPortal: React.FC = () => {
       const grp = map.get(key)!;
       grp.bookings.push(b);
       if (b.hasUnreviewedChanges) grp.changedCount += 1;
-      if (b.cargoType === 'OOG') {
-        const sum = summarizeOogItems(getOogItems(b));
-        grp.baseTeu += sum.baseTeu;
-        grp.killTeu += sum.killTeu;
-        grp.totalTeu += sum.totalTeu;
-      } else if (b.cargoType === 'BBK' && b.bbk) {
-        grp.killTeu += b.bbk.slotKill;
-        grp.totalTeu += b.bbk.slotKill;
+      const sum = summarizeOogItems(getOogItems(b));
+      grp.baseTeu += sum.baseTeu;
+      grp.killTeu += sum.killTeu;
+      grp.totalTeu += sum.totalTeu;
+      if (b.bbk) {
+        grp.killTeu += b.bbk.slotKill || 0;
+        grp.totalTeu += b.bbk.slotKill || 0;
       }
     }
 
@@ -330,38 +329,11 @@ export const CarrierPortal: React.FC = () => {
     ];
     const rows: string[] = [];
     filteredBookings.forEach((b) => {
-      const items = b.cargoType === 'OOG' ? getOogItems(b) : [];
-      if (b.cargoType === 'OOG' && items.length > 0) {
-        items.forEach((item) => {
-          rows.push(
-            [
-              b.service,
-              b.vesselName,
-              b.sailingDate,
-              b.gpcNumber,
-              b.bookingNumber,
-              b.forwarderName,
-              'OOG',
-              item.equipmentType,
-              item.quantity,
-              `${item.lengthCm}x${item.widthCm}x${item.heightCm} cm`,
-              item.weightTon,
-              formatClassificationLabel(
-                specs[item.equipmentType]?.sizeGroup ?? 40,
-                item.classification
-              ),
-              item.baseTeu,
-              item.killTeu,
-              item.totalTeu,
-              b.remarks ?? '',
-              b.hasUnreviewedChanges ? 'CHANGED' : 'OK',
-              b.updatedAt,
-            ]
-              .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
-              .join(',')
-          );
-        });
-      } else {
+      const items = getOogItems(b);
+      const bbkItems = getBbkItems(b);
+      const hasBbk = Boolean(b.bbk && (bbkItems.length > 0 || b.bbk.frCount > 0 || b.bbk.slotKill > 0));
+
+      items.forEach((item) => {
         rows.push(
           [
             b.service,
@@ -370,15 +342,18 @@ export const CarrierPortal: React.FC = () => {
             b.gpcNumber,
             b.bookingNumber,
             b.forwarderName,
-            b.cargoType,
-            `FR x${b.bbk?.frCount ?? 0}`,
-            b.bbk?.frCount ?? 0,
-            b.bbk?.cargoDimensions ?? '',
-            b.bbk?.weightTon ?? 0,
-            'BBK',
-            0,
-            b.bbk?.slotKill ?? 0,
-            b.bbk?.slotKill ?? 0,
+            'OOG',
+            item.equipmentType,
+            item.quantity,
+            `${item.lengthCm}x${item.widthCm}x${item.heightCm} cm`,
+            item.weightTon,
+            formatClassificationLabel(
+              specs[item.equipmentType]?.sizeGroup ?? 40,
+              item.classification
+            ),
+            item.baseTeu,
+            item.killTeu,
+            item.totalTeu,
             b.remarks ?? '',
             b.hasUnreviewedChanges ? 'CHANGED' : 'OK',
             b.updatedAt,
@@ -386,6 +361,55 @@ export const CarrierPortal: React.FC = () => {
             .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
             .join(',')
         );
+      });
+
+      if (hasBbk && b.bbk) {
+        const exportBbk =
+          bbkItems.length > 0
+            ? bbkItems
+            : [
+                {
+                  id: 'bbk-empty',
+                  description: '-',
+                  lengthCm: 0,
+                  widthCm: 0,
+                  heightCm: 0,
+                  weightTon: 0,
+                  quantity: 1,
+                },
+              ];
+        exportBbk.forEach((bItem, bIdx) => {
+          const dims =
+            bItem.lengthCm || bItem.widthCm || bItem.heightCm
+              ? `${bItem.lengthCm}x${bItem.widthCm}x${bItem.heightCm} cm`
+              : bItem.description || '-';
+          rows.push(
+            [
+              b.service,
+              b.vesselName,
+              b.sailingDate,
+              b.gpcNumber,
+              b.bookingNumber,
+              b.forwarderName,
+              'BBK',
+              `FR ${b.bbk?.frCount ?? 0}`,
+              bItem.quantity,
+              bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+                ? `${bItem.description} (${dims})`
+                : dims,
+              bItem.weightTon,
+              'BBK',
+              0,
+              bIdx === 0 ? b.bbk?.slotKill ?? 0 : 0,
+              bIdx === 0 ? b.bbk?.slotKill ?? 0 : 0,
+              b.remarks ?? '',
+              b.hasUnreviewedChanges ? 'CHANGED' : 'OK',
+              b.updatedAt,
+            ]
+              .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+              .join(',')
+          );
+        });
       }
     });
 
@@ -400,14 +424,32 @@ export const CarrierPortal: React.FC = () => {
   };
 
   /**
-   * Excel-style crisp table rows (1 row per OOG item or 1 row per BBK booking)
+   * Excel-style crisp table rows (combined OOG + BBK items per GPC)
    */
   const renderExcelRows = (b: BookingRecord) => {
     const cellRed = (changed: boolean) =>
       changed ? 'bg-rose-100 text-rose-800 font-bold' : '';
 
-    const oogList = b.cargoType === 'OOG' ? getOogItems(b) : [];
-    const rowCount = b.cargoType === 'OOG' && oogList.length > 0 ? oogList.length : 1;
+    const oogList = getOogItems(b);
+    const bbkList = getBbkItems(b);
+    const hasBbk = Boolean(b.bbk && (bbkList.length > 0 || b.bbk.frCount > 0 || b.bbk.slotKill > 0));
+    const bbkDisplayList = hasBbk
+      ? bbkList.length > 0
+        ? bbkList
+        : [
+            {
+              id: 'bbk-empty',
+              description: '-',
+              lengthCm: 0,
+              widthCm: 0,
+              heightCm: 0,
+              weightTon: 0,
+              quantity: 1,
+            },
+          ]
+      : [];
+
+    const rowCount = Math.max(1, oogList.length + bbkDisplayList.length);
 
     const renderCommonTail = (isFirstRow: boolean) => (
       <>
@@ -495,7 +537,7 @@ export const CarrierPortal: React.FC = () => {
                 type="button"
                 onClick={() => handleCopyShipperLink(b.gpcNumber)}
                 className="ml-1 text-[10px] font-medium text-sky-600 hover:underline"
-                title="화주 링크 복사"
+                title="고객사 링크 복사"
               >
                 {copiedGpc === b.gpcNumber ? (
                   <Check className="inline h-3 w-3" />
@@ -535,7 +577,7 @@ export const CarrierPortal: React.FC = () => {
           )}
           <td
             rowSpan={rowCount}
-            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-medium ${cellRed(
+            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-medium whitespace-nowrap ${cellRed(
               isFieldChanged(b, 'forwarderName')
             )}`}
           >
@@ -543,157 +585,229 @@ export const CarrierPortal: React.FC = () => {
           </td>
           <td
             rowSpan={rowCount}
-            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-mono ${cellRed(
+            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-mono whitespace-nowrap ${cellRed(
               isFieldChanged(b, 'bookingNumber')
             )}`}
           >
             {b.bookingNumber || '-'}
           </td>
-          <td
-            rowSpan={rowCount}
-            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-bold whitespace-nowrap ${
-              b.cargoType === 'OOG' ? 'text-sky-700' : 'text-amber-700'
-            } ${cellRed(isFieldChanged(b, 'cargoType'))}`}
-          >
-            {b.cargoType}
-          </td>
         </>
       );
     };
 
-    if (b.cargoType === 'OOG' && oogList.length > 0) {
-      return oogList.map((item, idx) => {
-        const oogChanged = isFieldChanged(
-          b,
-          'oogItems',
-          'oog.equipmentType',
-          'oog.lengthCm',
-          'oog.widthCm',
-          'oog.heightCm',
-          'oog.classification',
-          'oog.killTeu'
-        );
-        return (
-          <tr
-            key={`${b.gpcNumber}-${item.id ?? idx}`}
-            className={`text-xs hover:bg-sky-50/40 ${
-              b.hasUnreviewedChanges ? 'bg-rose-50/20' : 'bg-white'
-            }`}
+    const renderedRows: React.ReactNode[] = [];
+    let globalRowIdx = 0;
+
+    // 1. OOG Rows
+    oogList.forEach((item, idx) => {
+      const isFirst = globalRowIdx === 0;
+      globalRowIdx += 1;
+      const oogChanged = isFieldChanged(
+        b,
+        'oogItems',
+        'oog.equipmentType',
+        'oog.lengthCm',
+        'oog.widthCm',
+        'oog.heightCm',
+        'oog.classification',
+        'oog.killTeu'
+      );
+      renderedRows.push(
+        <tr
+          key={`${b.gpcNumber}-oog-${item.id ?? idx}`}
+          className={`text-xs hover:bg-sky-50/40 ${
+            b.hasUnreviewedChanges ? 'bg-rose-50/20' : 'bg-white'
+          }`}
+        >
+          {renderCommonHead(isFirst)}
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap text-sky-700">
+            OOG
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 font-semibold whitespace-nowrap ${cellRed(
+              oogChanged
+            )}`}
           >
-            {renderCommonHead(idx === 0)}
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 font-semibold whitespace-nowrap ${cellRed(
-                oogChanged
-              )}`}
-            >
-              {item.equipmentType}
-            </td>
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
-                oogChanged
-              )}`}
-            >
-              {item.quantity}
-            </td>
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 tabular-nums whitespace-nowrap ${cellRed(
-                oogChanged
-              )}`}
-            >
-              {item.lengthCm} × {item.widthCm} × {item.heightCm}
-            </td>
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
-                oogChanged
-              )}`}
-            >
-              {item.weightTon}
-            </td>
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap ${cellRed(
-                oogChanged
-              )}`}
-            >
-              {formatClassificationLabel(
-                specs[item.equipmentType]?.sizeGroup ?? 40,
-                item.classification
-              )}
-            </td>
-            <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums">
-              {item.baseTeu}
-            </td>
-            <td
-              className={`border-r border-b border-slate-300 px-2.5 py-2 text-right font-semibold tabular-nums text-rose-600 ${cellRed(
-                oogChanged
-              )}`}
-            >
-              +{item.killTeu}
-            </td>
-            <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right font-bold tabular-nums text-sky-700">
-              {item.totalTeu}
-            </td>
-            {renderCommonTail(idx === 0)}
-          </tr>
-        );
-      });
+            {item.equipmentType}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
+              oogChanged
+            )}`}
+          >
+            {item.quantity}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 tabular-nums whitespace-nowrap ${cellRed(
+              oogChanged
+            )}`}
+          >
+            {item.lengthCm} × {item.widthCm} × {item.heightCm}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
+              oogChanged
+            )}`}
+          >
+            {item.weightTon}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap ${cellRed(
+              oogChanged
+            )}`}
+          >
+            {formatClassificationLabel(
+              specs[item.equipmentType]?.sizeGroup ?? 40,
+              item.classification
+            )}
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums">
+            {item.baseTeu}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 text-right font-semibold tabular-nums text-rose-600 ${cellRed(
+              oogChanged
+            )}`}
+          >
+            +{item.killTeu}
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right font-bold tabular-nums text-sky-700">
+            {item.totalTeu}
+          </td>
+          {renderCommonTail(isFirst)}
+        </tr>
+      );
+    });
+
+    // 2. BBK Rows (with FR Count & SLOT KILL as header/merged cells)
+    bbkDisplayList.forEach((bItem, bIdx) => {
+      const isFirst = globalRowIdx === 0;
+      globalRowIdx += 1;
+      const bbkItemsChanged = isFieldChanged(b, 'bbk.items', 'bbk.cargoDimensions', 'bbk.weightTon');
+      const bbkHeaderChanged = isFieldChanged(b, 'bbk.frCount', 'bbk.slotKill');
+      const dimsText =
+        bItem.lengthCm || bItem.widthCm || bItem.heightCm
+          ? `${bItem.lengthCm} × ${bItem.widthCm} × ${bItem.heightCm}`
+          : bItem.description || '-';
+
+      renderedRows.push(
+        <tr
+          key={`${b.gpcNumber}-bbk-${bItem.id ?? bIdx}`}
+          className={`text-xs hover:bg-sky-50/40 ${
+            b.hasUnreviewedChanges ? 'bg-rose-50/20' : 'bg-white'
+          }`}
+        >
+          {renderCommonHead(isFirst)}
+          {bIdx === 0 && (
+            <>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className="border-r border-b border-slate-300 px-2.5 py-2 align-middle font-bold whitespace-nowrap text-amber-700"
+              >
+                BBK
+              </td>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-semibold whitespace-nowrap ${cellRed(
+                  bbkHeaderChanged
+                )}`}
+              >
+                FR {b.bbk?.frCount ?? 0}
+              </td>
+            </>
+          )}
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
+              bbkItemsChanged
+            )}`}
+          >
+            {bItem.quantity}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 tabular-nums whitespace-nowrap ${cellRed(
+              bbkItemsChanged
+            )}`}
+          >
+            {bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+              ? `${bItem.description} (${dimsText})`
+              : dimsText}
+          </td>
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
+              bbkItemsChanged
+            )}`}
+          >
+            {bItem.weightTon}
+          </td>
+          {bIdx === 0 && (
+            <>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className="border-r border-b border-slate-300 px-2.5 py-2 align-middle font-bold whitespace-nowrap"
+              >
+                BBK
+              </td>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className="border-r border-b border-slate-300 px-2.5 py-2 text-right align-middle tabular-nums"
+              >
+                0
+              </td>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className={`border-r border-b border-slate-300 px-2.5 py-2 text-right align-middle font-semibold tabular-nums text-rose-600 ${cellRed(
+                  bbkHeaderChanged
+                )}`}
+              >
+                +{b.bbk?.slotKill ?? 0}
+              </td>
+              <td
+                rowSpan={bbkDisplayList.length}
+                className="border-r border-b border-slate-300 px-2.5 py-2 text-right align-middle font-bold tabular-nums text-sky-700"
+              >
+                {b.bbk?.slotKill ?? 0}
+              </td>
+            </>
+          )}
+          {renderCommonTail(isFirst)}
+        </tr>
+      );
+    });
+
+    // 3. Fallback if pre-issued empty GPC
+    if (renderedRows.length === 0) {
+      renderedRows.push(
+        <tr key={b.gpcNumber} className="bg-white text-xs">
+          {renderCommonHead(true)}
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-slate-400">
+            {b.cargoType}
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-slate-400">-</td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right text-slate-400">
+            0
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-slate-400">
+            미입력
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right text-slate-400">
+            0
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-slate-400">-</td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right text-slate-400">
+            0
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right text-slate-400">
+            0
+          </td>
+          <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right text-slate-400">
+            0
+          </td>
+          {renderCommonTail(true)}
+        </tr>
+      );
     }
 
-    // BBK row or empty OOG
-    return (
-      <tr
-        key={b.gpcNumber}
-        className={`text-xs hover:bg-sky-50/40 ${
-          b.hasUnreviewedChanges ? 'bg-rose-50/20' : 'bg-white'
-        }`}
-      >
-        {renderCommonHead(true)}
-        <td
-          className={`border-r border-b border-slate-300 px-2.5 py-2 font-semibold whitespace-nowrap ${cellRed(
-            isFieldChanged(b, 'bbk.frCount')
-          )}`}
-        >
-          FR {b.bbk?.frCount ?? 0}
-        </td>
-        <td
-          className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
-            isFieldChanged(b, 'bbk.frCount')
-          )}`}
-        >
-          {b.bbk?.frCount ?? 0}
-        </td>
-        <td
-          className={`border-r border-b border-slate-300 px-2.5 py-2 ${cellRed(
-            isFieldChanged(b, 'bbk.cargoDimensions')
-          )}`}
-        >
-          {b.bbk?.cargoDimensions || '-'}
-        </td>
-        <td
-          className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
-            isFieldChanged(b, 'bbk.weightTon')
-          )}`}
-        >
-          {b.bbk?.weightTon ?? 0}
-        </td>
-        <td className="border-r border-b border-slate-300 px-2.5 py-2 font-bold">
-          BBK
-        </td>
-        <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums">
-          0
-        </td>
-        <td
-          className={`border-r border-b border-slate-300 px-2.5 py-2 text-right font-semibold tabular-nums text-rose-600 ${cellRed(
-            isFieldChanged(b, 'bbk.slotKill')
-          )}`}
-        >
-          +{b.bbk?.slotKill ?? 0}
-        </td>
-        <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right font-bold tabular-nums text-sky-700">
-          {b.bbk?.slotKill ?? 0}
-        </td>
-        {renderCommonTail(true)}
-      </tr>
-    );
+    return renderedRows;
   };
 
   const renderTableHeader = (showVesselCols: boolean) => (

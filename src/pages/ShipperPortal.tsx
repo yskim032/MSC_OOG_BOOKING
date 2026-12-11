@@ -19,6 +19,7 @@ import {
   subscribeServices,
 } from '../firebase';
 import type {
+  BbkCargoItem,
   BookingRecord,
   CargoType,
   EquipmentSpecsMap,
@@ -31,6 +32,7 @@ import {
   DEFAULT_SERVICES,
   EQUIPMENT_TYPES,
   formatClassificationLabel,
+  getBbkItems,
   getOogItems,
   summarizeOogItems,
 } from '../utils/oogCalculator';
@@ -56,11 +58,17 @@ export const ShipperPortal: React.FC = () => {
   const [bookingNumber, setBookingNumber] = useState('');
   const [remarks, setRemarks] = useState('');
 
-  // BBK state
+  // BBK header + multi-cargo state
   const [frCount, setFrCount] = useState<number>(1);
-  const [cargoDimensions, setCargoDimensions] = useState('');
-  const [bbkWeightTon, setBbkWeightTon] = useState<number>(0);
   const [slotKill, setSlotKill] = useState<number>(0);
+  const [bbkItems, setBbkItems] = useState<BbkCargoItem[]>([]);
+  const [editingBbkId, setEditingBbkId] = useState<string | null>(null);
+  const [bbkDesc, setBbkDesc] = useState('');
+  const [bbkLengthCm, setBbkLengthCm] = useState<number>(0);
+  const [bbkWidthCm, setBbkWidthCm] = useState<number>(0);
+  const [bbkHeightCm, setBbkHeightCm] = useState<number>(0);
+  const [bbkWeightTon, setBbkWeightTon] = useState<number>(0);
+  const [bbkQty, setBbkQty] = useState<number>(1);
 
   // Multi-OOG state
   const [oogItems, setOogItems] = useState<OogDetails[]>([]);
@@ -125,9 +133,20 @@ export const ShipperPortal: React.FC = () => {
           setRemarks(record.remarks ?? '');
           if (record.bbk) {
             setFrCount(record.bbk.frCount);
-            setCargoDimensions(record.bbk.cargoDimensions);
-            setBbkWeightTon(record.bbk.weightTon ?? 0);
             setSlotKill(record.bbk.slotKill);
+            const loadedBbk = getBbkItems(record);
+            setBbkItems(loadedBbk);
+            if (loadedBbk.length > 0) {
+              const firstBbk = loadedBbk[0];
+              setBbkDesc(firstBbk.description ?? '');
+              setBbkLengthCm(firstBbk.lengthCm);
+              setBbkWidthCm(firstBbk.widthCm);
+              setBbkHeightCm(firstBbk.heightCm);
+              setBbkWeightTon(firstBbk.weightTon);
+              setBbkQty(firstBbk.quantity ?? 1);
+            }
+          } else {
+            setBbkItems([]);
           }
           const loadedOog = getOogItems(record);
           setOogItems(loadedOog);
@@ -253,6 +272,41 @@ export const ShipperPortal: React.FC = () => {
     }
   };
 
+  const handleAddOrUpdateBbkItem = () => {
+    const item: BbkCargoItem = {
+      id: editingBbkId ?? `bbk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      description: bbkDesc.trim(),
+      lengthCm: Number(bbkLengthCm) || 0,
+      widthCm: Number(bbkWidthCm) || 0,
+      heightCm: Number(bbkHeightCm) || 0,
+      weightTon: Number(bbkWeightTon) || 0,
+      quantity: Math.max(1, Number(bbkQty) || 1),
+    };
+    if (editingBbkId) {
+      setBbkItems((prev) => prev.map((x) => (x.id === editingBbkId ? item : x)));
+      setEditingBbkId(null);
+    } else {
+      setBbkItems((prev) => [...prev, item]);
+    }
+  };
+
+  const handleEditBbkItem = (item: BbkCargoItem) => {
+    setEditingBbkId(item.id);
+    setBbkDesc(item.description ?? '');
+    setBbkLengthCm(item.lengthCm);
+    setBbkWidthCm(item.widthCm);
+    setBbkHeightCm(item.heightCm);
+    setBbkWeightTon(item.weightTon);
+    setBbkQty(item.quantity);
+  };
+
+  const handleDeleteBbkItem = (id: string) => {
+    setBbkItems((prev) => prev.filter((x) => x.id !== id));
+    if (editingBbkId === id) {
+      setEditingBbkId(null);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeGpc) return;
@@ -261,12 +315,37 @@ export const ShipperPortal: React.FC = () => {
       return;
     }
 
-    // If user didn't click "+ 장비 추가" yet and list is empty, include current form item
+    // Auto-include current active tab's item if user didn't click Add yet
     let finalOogItems = oogItems;
     if (cargoType === 'OOG' && finalOogItems.length === 0) {
       finalOogItems = [oogPreview];
       setOogItems(finalOogItems);
     }
+
+    let finalBbkItems = bbkItems;
+    if (
+      cargoType === 'BBK' &&
+      finalBbkItems.length === 0 &&
+      (bbkLengthCm > 0 || bbkWidthCm > 0 || bbkHeightCm > 0 || bbkWeightTon > 0 || bbkDesc.trim())
+    ) {
+      finalBbkItems = [
+        {
+          id: `bbk-${Date.now()}`,
+          description: bbkDesc.trim(),
+          lengthCm: Number(bbkLengthCm) || 0,
+          widthCm: Number(bbkWidthCm) || 0,
+          heightCm: Number(bbkHeightCm) || 0,
+          weightTon: Number(bbkWeightTon) || 0,
+          quantity: Math.max(1, Number(bbkQty) || 1),
+        },
+      ];
+      setBbkItems(finalBbkItems);
+    }
+
+    const hasBbkData =
+      cargoType === 'BBK' ||
+      finalBbkItems.length > 0 ||
+      (existingBooking?.bbk !== undefined && (frCount > 0 || slotKill > 0));
 
     setSaving(true);
     setErrorMsg(null);
@@ -284,18 +363,16 @@ export const ShipperPortal: React.FC = () => {
           bookingNumber: bookingNumber.trim().toUpperCase(),
           remarks: remarks.trim(),
           lastUpdatedBy: 'SHIPPER',
-          ...(cargoType === 'BBK'
+          ...(finalOogItems.length > 0 ? { oogItems: finalOogItems } : {}),
+          ...(hasBbkData
             ? {
                 bbk: {
                   frCount: Number(frCount) || 0,
-                  cargoDimensions: cargoDimensions.trim(),
-                  weightTon: Number(bbkWeightTon) || 0,
                   slotKill: Number(slotKill) || 0,
+                  items: finalBbkItems,
                 },
               }
-            : {
-                oogItems: finalOogItems,
-              }),
+            : {}),
         },
         'SHIPPER'
       );
@@ -319,7 +396,7 @@ export const ShipperPortal: React.FC = () => {
     <div className="min-h-screen bg-maritime-grid text-slate-900">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <MscLogo
             subtitle="BBK · OOG Customer Booking Portal"
             badge="고객사 전용 포털"
@@ -353,7 +430,7 @@ export const ShipperPortal: React.FC = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
         {!activeGpc ? (
           /* Step 1: GPC Number Access Gate */
           <div className="mx-auto mt-8 max-w-xl">
@@ -577,76 +654,238 @@ export const ShipperPortal: React.FC = () => {
 
               {/* Cargo Specific Section */}
               {cargoType === 'BBK' ? (
-                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-                  <div className="mb-5 border-b border-slate-100 pb-3">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      BBK (Breakbulk) 상세 정보
-                    </h3>
+                <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        BBK (Breakbulk) — FR 헤더 및 적재 화물 입력
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        여러 대의 FR 위에 1개 이상의 벌크 화물이 적재되는 경우 FR 갯수·SLOT KILL을 먼저 입력한 뒤 아래에 화물을 여러 건 추가해 주세요.
+                      </p>
+                    </div>
+                    <span className="rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                      단위 안내: 치수는 cm, 중량은 Ton 단위로 입력
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                  {/* BBK Header: FR Count & SLOT KILL */}
+                  <div className="grid grid-cols-1 gap-4 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/80 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        FR 갯수 (Flat Rack Count)
+                        FR 갯수 (Flat Rack Count) *
                       </label>
                       <input
                         type="number"
                         min={0}
                         value={frCount}
                         onChange={(e) => setFrCount(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold tabular-nums text-slate-900 outline-none focus:border-sky-500"
                       />
                     </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        화물 제원 (Cargo Dimensions / Spec)
-                      </label>
-                      <input
-                        type="text"
-                        value={cargoDimensions}
-                        onChange={(e) => setCargoDimensions(e.target.value)}
-                        placeholder="예: 1,450 × 380 × 320 cm"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                      />
-                    </div>
-
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        중량 (Ton)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={0}
-                        value={bbkWeightTon}
-                        onChange={(e) => setBbkWeightTon(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        SLOT KILL (TEU)
+                        SLOT KILL (TEU) *
                       </label>
                       <input
                         type="number"
                         min={0}
                         value={slotKill}
                         onChange={(e) => setSlotKill(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold tabular-nums text-rose-600 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold tabular-nums text-rose-600 outline-none focus:border-sky-500"
                       />
                     </div>
+                  </div>
+
+                  {/* BBK Cargo Item Entry */}
+                  <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-slate-800">
+                        적재 화물 제원 추가 (단위: L/W/H cm · 중량 Ton)
+                      </h4>
+                      {editingBbkId && (
+                        <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                          선택 화물 수정 중
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                      <div className="col-span-2 sm:col-span-1">
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          화물명/품목 (선택)
+                        </label>
+                        <input
+                          type="text"
+                          value={bbkDesc}
+                          onChange={(e) => setBbkDesc(e.target.value)}
+                          placeholder="예: Transformer"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          길이 L (cm)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={bbkLengthCm}
+                          onChange={(e) => setBbkLengthCm(Number(e.target.value))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          너비 W (cm)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={bbkWidthCm}
+                          onChange={(e) => setBbkWidthCm(Number(e.target.value))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          높이 H (cm)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={bbkHeightCm}
+                          onChange={(e) => setBbkHeightCm(Number(e.target.value))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          중량 (Ton)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          value={bbkWeightTon}
+                          onChange={(e) => setBbkWeightTon(Number(e.target.value))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          수량 (Qty)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={bbkQty}
+                          onChange={(e) => setBbkQty(Math.max(1, Number(e.target.value)))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-sky-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      {editingBbkId && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingBbkId(null)}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          수정 취소
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleAddOrUpdateBbkItem}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-700"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {editingBbkId ? '화물 수정 반영' : 'BBK 화물 목록에 추가'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* BBK Added Cargo List */}
+                  <div className="overflow-hidden rounded-xl border border-slate-200">
+                    <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700">
+                      입력된 BBK 적재 화물 목록 ({bbkItems.length}건) — FR {frCount}대 / SLOT KILL {slotKill} TEU
+                    </div>
+                    {bbkItems.length === 0 ? (
+                      <div className="px-4 py-5 text-center text-xs text-slate-400">
+                        추가된 BBK 화물이 없습니다. 위에서 제원(cm, Ton)을 입력 후 &quot;BBK 화물 목록에 추가&quot;를 눌러주세요.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                              <th className="border-r border-slate-200 px-3 py-2">#</th>
+                              <th className="border-r border-slate-200 px-3 py-2">화물명/품목</th>
+                              <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">중량 (Ton)</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
+                              <th className="px-3 py-2 text-center">수정 / 삭제</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bbkItems.map((item, idx) => (
+                              <tr key={item.id} className="border-b border-slate-200 bg-white">
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-medium">
+                                  {item.description || '-'}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums whitespace-nowrap">
+                                  {item.lengthCm} × {item.widthCm} × {item.heightCm} cm
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {item.weightTon} t
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {item.quantity}
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditBbkItem(item)}
+                                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                      <Pencil className="h-3 w-3" /> 수정
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteBbkItem(item.id)}
+                                      className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    >
+                                      <Trash2 className="h-3 w-3" /> 삭제
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </section>
               ) : (
                 <div className="space-y-6">
                   <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-6">
-                      <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h3 className="text-sm font-bold text-slate-900">
-                          OOG 장비 및 화물 제원 입력
-                        </h3>
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            OOG 장비 및 화물 제원 입력
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            화물 치수(L/W/H)는 <strong>cm 단위</strong>, 무게는 <strong>Ton 단위</strong>로 입력해 주세요.
+                          </p>
+                        </div>
                         {editingOogId && (
                           <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
                             선택 항목 수정 중
@@ -917,7 +1156,7 @@ export const ShipperPortal: React.FC = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-700">
+                      <tr className="border-b border-slate-300 bg-slate-50 text-[11px] font-bold whitespace-nowrap text-slate-700">
                         <th className="border-r border-slate-300 px-3 py-2">GPC No.</th>
                         <th className="border-r border-slate-300 px-3 py-2">포워더</th>
                         <th className="border-r border-slate-300 px-3 py-2">BKG No.</th>
@@ -938,16 +1177,20 @@ export const ShipperPortal: React.FC = () => {
                     <tbody>
                       {bottomBookings.map((rec) => {
                         const isCurrent = rec.gpcNumber === activeGpc;
-                        const recOogRows = rec.cargoType === 'OOG' ? getOogItems(rec) : [];
+                        const recOogRows = getOogItems(rec);
+                        const recBbkRows = getBbkItems(rec);
+                        const hasBbkHeader = Boolean(rec.bbk && (recBbkRows.length > 0 || rec.bbk.frCount > 0 || rec.bbk.slotKill > 0));
                         const rowBg = isCurrent
                           ? 'bg-sky-50/60'
                           : 'bg-white hover:bg-slate-50';
 
-                        if (rec.cargoType === 'OOG' && recOogRows.length > 0) {
-                          return recOogRows.map((item, i) => (
+                        const rows: React.ReactNode[] = [];
+
+                        recOogRows.forEach((item, i) => {
+                          rows.push(
                             <tr
-                              key={`${rec.gpcNumber}-${item.id ?? i}`}
-                              className={`border-b border-slate-200 ${rowBg}`}
+                              key={`${rec.gpcNumber}-oog-${item.id ?? i}`}
+                              className={`border-b border-slate-200 whitespace-nowrap ${rowBg}`}
                             >
                               <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold">
                                 <button
@@ -1010,73 +1253,109 @@ export const ShipperPortal: React.FC = () => {
                                 {rec.remarks || '-'}
                               </td>
                             </tr>
-                          ));
+                          );
+                        });
+
+                        if (hasBbkHeader && rec.bbk) {
+                          const bbkDisplayRows =
+                            recBbkRows.length > 0
+                              ? recBbkRows
+                              : [
+                                  {
+                                    id: 'bbk-empty',
+                                    description: '-',
+                                    lengthCm: 0,
+                                    widthCm: 0,
+                                    heightCm: 0,
+                                    weightTon: 0,
+                                    quantity: 1,
+                                  },
+                                ];
+                          bbkDisplayRows.forEach((bItem, bIdx) => {
+                            const dimsText =
+                              bItem.lengthCm || bItem.widthCm || bItem.heightCm
+                                ? `${bItem.lengthCm} × ${bItem.widthCm} × ${bItem.heightCm}`
+                                : bItem.description || '-';
+                            rows.push(
+                              <tr
+                                key={`${rec.gpcNumber}-bbk-${bItem.id ?? bIdx}`}
+                                className={`border-b border-slate-200 whitespace-nowrap ${rowBg}`}
+                              >
+                                <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setGpcInput(rec.gpcNumber);
+                                      setActiveGpc(rec.gpcNumber);
+                                      setSaveSuccess(null);
+                                    }}
+                                    className={`hover:underline ${
+                                      isCurrent ? 'text-sky-700' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {rec.gpcNumber}
+                                  </button>
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2">
+                                  {rec.forwarderName}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-mono">
+                                  {rec.bookingNumber || '-'}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                                  {rec.service}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2">
+                                  {rec.vesselName}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                                  {rec.sailingDate || '-'}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-semibold text-amber-700">
+                                  BBK
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                                  FR {rec.bbk?.frCount ?? 0}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {bItem.quantity}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                                  {bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+                                    ? `${bItem.description} (${dimsText})`
+                                    : dimsText}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {bItem.weightTon}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-bold">
+                                  BBK
+                                </td>
+                                {bIdx === 0 && (
+                                  <>
+                                    <td
+                                      rowSpan={bbkDisplayRows.length}
+                                      className="border-r border-slate-200 px-3 py-2 text-right align-middle font-semibold tabular-nums text-rose-600"
+                                    >
+                                      +{rec.bbk?.slotKill ?? 0}
+                                    </td>
+                                    <td
+                                      rowSpan={bbkDisplayRows.length}
+                                      className="border-r border-slate-200 px-3 py-2 text-right align-middle font-bold tabular-nums text-sky-700"
+                                    >
+                                      {rec.bbk?.slotKill ?? 0}
+                                    </td>
+                                  </>
+                                )}
+                                <td className="px-3 py-2 text-slate-600">
+                                  {rec.remarks || '-'}
+                                </td>
+                              </tr>
+                            );
+                          });
                         }
 
-                        return (
-                          <tr
-                            key={rec.gpcNumber}
-                            className={`border-b border-slate-200 ${rowBg}`}
-                          >
-                            <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setGpcInput(rec.gpcNumber);
-                                  setActiveGpc(rec.gpcNumber);
-                                  setSaveSuccess(null);
-                                }}
-                                className={`hover:underline ${
-                                  isCurrent ? 'text-sky-700' : 'text-slate-900'
-                                }`}
-                              >
-                                {rec.gpcNumber}
-                              </button>
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2">
-                              {rec.forwarderName}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-mono">
-                              {rec.bookingNumber || '-'}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-semibold">
-                              {rec.service}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2">
-                              {rec.vesselName}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                              {rec.sailingDate || '-'}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-semibold text-amber-700">
-                              BBK
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2">
-                              FR {rec.bbk?.frCount ?? 0}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                              {rec.bbk?.frCount ?? 0}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2">
-                              {rec.bbk?.cargoDimensions || '-'}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                              {rec.bbk?.weightTon ?? 0}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-bold">
-                              BBK
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
-                              +{rec.bbk?.slotKill ?? 0}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-sky-700">
-                              {rec.bbk?.slotKill ?? 0}
-                            </td>
-                            <td className="px-3 py-2 text-slate-600">
-                              {rec.remarks || '-'}
-                            </td>
-                          </tr>
-                        );
+                        return rows;
                       })}
                     </tbody>
                   </table>

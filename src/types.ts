@@ -23,11 +23,23 @@ export interface EquipmentSpec {
 
 export type EquipmentSpecsMap = Record<EquipmentType, EquipmentSpec>;
 
+export interface BbkCargoItem {
+  id: string;
+  description?: string;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  weightTon: number;
+  quantity: number;
+}
+
 export interface BbkDetails {
   frCount: number;
-  cargoDimensions: string;
   slotKill: number;
-  weightTon: number;
+  items?: BbkCargoItem[];
+  /** Legacy fallback fields */
+  cargoDimensions?: string;
+  weightTon?: number;
 }
 
 export interface OogDetails {

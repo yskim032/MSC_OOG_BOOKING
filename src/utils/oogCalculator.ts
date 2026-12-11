@@ -1,4 +1,5 @@
 import type {
+  BbkCargoItem,
   BookingRecord,
   EquipmentSpec,
   EquipmentSpecsMap,
@@ -218,6 +219,38 @@ function summarizeOogListText(items: OogDetails[]): string {
     .join(' / ');
 }
 
+export function getBbkItems(record: BookingRecord): BbkCargoItem[] {
+  if (!record.bbk) return [];
+  if (record.bbk.items && record.bbk.items.length > 0) return record.bbk.items;
+  if (record.bbk.cargoDimensions || record.bbk.weightTon) {
+    return [
+      {
+        id: 'legacy-bbk',
+        description: record.bbk.cargoDimensions || '-',
+        lengthCm: 0,
+        widthCm: 0,
+        heightCm: 0,
+        weightTon: record.bbk.weightTon ?? 0,
+        quantity: 1,
+      },
+    ];
+  }
+  return [];
+}
+
+function summarizeBbkListText(items: BbkCargoItem[]): string {
+  if (!items || items.length === 0) return '-';
+  return items
+    .map((i) => {
+      const dims =
+        i.lengthCm || i.widthCm || i.heightCm
+          ? `${i.lengthCm}x${i.widthCm}x${i.heightCm}cm`
+          : i.description || '-';
+      return `${i.description ? i.description + ':' : ''}${dims},${i.weightTon}t,x${i.quantity}`;
+    })
+    .join(' / ');
+}
+
 export function diffBookingRecords(
   prev: BookingRecord,
   next: BookingRecord
@@ -242,35 +275,42 @@ export function diffBookingRecords(
   compare('bookingNumber', '북킹 넘버 (BKG No.)', prev.bookingNumber, next.bookingNumber);
   compare('remarks', '비고 (Remarks)', prev.remarks ?? '', next.remarks ?? '');
 
-  if (next.cargoType === 'BBK' && next.bbk) {
-    compare('bbk.frCount', 'FR 갯수', prev.bbk?.frCount, next.bbk.frCount);
-    compare('bbk.cargoDimensions', '화물 제원', prev.bbk?.cargoDimensions, next.bbk.cargoDimensions);
-    compare('bbk.weightTon', '중량 (Ton)', prev.bbk?.weightTon, next.bbk.weightTon);
-    compare('bbk.slotKill', 'SLOT KILL (TEU)', prev.bbk?.slotKill, next.bbk.slotKill);
-  }
-
-  if (next.cargoType === 'OOG') {
-    const prevItems = getOogItems(prev);
-    const nextItems = getOogItems(next);
-    const prevSummary = summarizeOogListText(prevItems);
-    const nextSummary = summarizeOogListText(nextItems);
-    if (prevSummary !== nextSummary) {
-      changedFields.push('oogItems');
+  if (next.bbk || prev.bbk) {
+    compare('bbk.frCount', 'BBK FR 갯수', prev.bbk?.frCount, next.bbk?.frCount);
+    compare('bbk.slotKill', 'BBK SLOT KILL (TEU)', prev.bbk?.slotKill, next.bbk?.slotKill);
+    const prevBbkText = summarizeBbkListText(getBbkItems(prev));
+    const nextBbkText = summarizeBbkListText(getBbkItems(next));
+    if (prevBbkText !== nextBbkText) {
+      changedFields.push('bbk.items');
       changes.push({
-        field: 'oogItems',
-        label: 'OOG 장비 및 제원',
-        oldValue: prevSummary,
-        newValue: nextSummary,
+        field: 'bbk.items',
+        label: 'BBK 화물 제원',
+        oldValue: prevBbkText,
+        newValue: nextBbkText,
       });
     }
-    const prevTeu = summarizeOogItems(prevItems);
-    const nextTeu = summarizeOogItems(nextItems);
-    if (prevTeu.killTeu !== nextTeu.killTeu) {
-      changedFields.push('oog.killTeu');
-    }
-    if (prevTeu.baseTeu !== nextTeu.baseTeu) {
-      changedFields.push('oog.baseTeu');
-    }
+  }
+
+  const prevItems = getOogItems(prev);
+  const nextItems = getOogItems(next);
+  const prevSummary = summarizeOogListText(prevItems);
+  const nextSummary = summarizeOogListText(nextItems);
+  if (prevSummary !== nextSummary) {
+    changedFields.push('oogItems');
+    changes.push({
+      field: 'oogItems',
+      label: 'OOG 장비 및 제원',
+      oldValue: prevSummary,
+      newValue: nextSummary,
+    });
+  }
+  const prevTeu = summarizeOogItems(prevItems);
+  const nextTeu = summarizeOogItems(nextItems);
+  if (prevTeu.killTeu !== nextTeu.killTeu) {
+    changedFields.push('oog.killTeu');
+  }
+  if (prevTeu.baseTeu !== nextTeu.baseTeu) {
+    changedFields.push('oog.baseTeu');
   }
 
   return { changedFields, changes };
