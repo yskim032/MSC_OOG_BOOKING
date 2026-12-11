@@ -83,6 +83,9 @@ export const CarrierPortal: React.FC = () => {
 
   // Modals & notifications
   const [historyBooking, setHistoryBooking] = useState<BookingRecord | null>(null);
+  const [detailPopup, setDetailPopup] = useState<{ title: string; content: string } | null>(
+    null
+  );
   const [copiedGpc, setCopiedGpc] = useState<string | null>(null);
   const [savingSpecs, setSavingSpecs] = useState(false);
   const [specsSavedMsg, setSpecsSavedMsg] = useState(false);
@@ -459,9 +462,23 @@ export const CarrierPortal: React.FC = () => {
                 isFieldChanged(b, 'remarks')
               )}`}
             >
-              <div className="truncate" title={b.remarks || ''}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (b.remarks) {
+                    setDetailPopup({
+                      title: `[${b.gpcNumber}] 비고 (Remarks)`,
+                      content: b.remarks,
+                    });
+                  }
+                }}
+                title={b.remarks || ''}
+                className={`block w-full truncate text-left ${
+                  b.remarks ? 'cursor-pointer hover:text-sky-700 hover:underline' : 'cursor-default'
+                }`}
+              >
                 {b.remarks || '-'}
-              </div>
+              </button>
             </td>
             <td
               rowSpan={rowCount}
@@ -732,13 +749,35 @@ export const CarrierPortal: React.FC = () => {
             {bItem.quantity}
           </td>
           <td
-            className={`border-r border-b border-slate-300 px-2.5 py-2 tabular-nums whitespace-nowrap ${cellRed(
+            className={`border-r border-b border-slate-300 px-2.5 py-2 whitespace-nowrap ${cellRed(
               bbkItemsChanged
             )}`}
           >
-            {bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
-              ? `${bItem.description} (${dimsText})`
-              : dimsText}
+            <button
+              type="button"
+              onClick={() => {
+                const full =
+                  bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+                    ? `${bItem.description} (${dimsText})`
+                    : dimsText;
+                if (full && full !== '-') {
+                  setDetailPopup({
+                    title: `[${b.gpcNumber}] BBK 화물 제원`,
+                    content: full,
+                  });
+                }
+              }}
+              title={
+                bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+                  ? `${bItem.description} (${dimsText})`
+                  : dimsText
+              }
+              className="block w-full truncate text-left tabular-nums hover:text-sky-700"
+            >
+              {bItem.description && (bItem.lengthCm || bItem.widthCm || bItem.heightCm)
+                ? `${bItem.description} (${dimsText})`
+                : dimsText}
+            </button>
           </td>
           <td
             className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
@@ -820,29 +859,29 @@ export const CarrierPortal: React.FC = () => {
 
   const renderColGroup = (showVesselCols: boolean) => (
     <colgroup>
-      <col className="w-[125px]" />
+      <col style={{ width: '125px' }} />
       {showVesselCols && (
         <>
-          <col className="w-[100px]" />
-          <col className="w-[160px]" />
-          <col className="w-[105px]" />
+          <col style={{ width: '100px' }} />
+          <col style={{ width: '160px' }} />
+          <col style={{ width: '105px' }} />
         </>
       )}
-      <col className="w-[130px]" />
-      <col className="w-[130px]" />
-      <col className="w-[120px]" />
-      <col className="w-[62px]" />
-      <col className="w-[90px]" />
-      <col className="w-[55px]" />
-      <col className="w-[240px]" />
-      <col className="w-[70px]" />
-      <col className="w-[65px]" />
-      <col className="w-[55px]" />
-      <col className="w-[60px]" />
-      <col className="w-[65px]" />
-      <col className="w-[170px]" />
-      <col className="w-[110px]" />
-      <col className="w-[165px]" />
+      <col style={{ width: '115px' }} />
+      <col style={{ width: '125px' }} />
+      <col style={{ width: '115px' }} />
+      <col style={{ width: '60px' }} />
+      <col style={{ width: '85px' }} />
+      <col style={{ width: '52px' }} />
+      <col style={{ width: '230px' }} />
+      <col style={{ width: '68px' }} />
+      <col style={{ width: '65px' }} />
+      <col style={{ width: '52px' }} />
+      <col style={{ width: '58px' }} />
+      <col style={{ width: '62px' }} />
+      <col style={{ width: '165px' }} />
+      <col style={{ width: '105px' }} />
+      <col style={{ width: '165px' }} />
     </colgroup>
   );
 
@@ -1102,57 +1141,61 @@ export const CarrierPortal: React.FC = () => {
                 조건에 해당하는 북킹 데이터가 없습니다.
               </div>
             ) : viewMode === 'GROUPED' ? (
-              <div className="space-y-4">
-                {vesselGroups.map((grp) => (
-                  <div
-                    key={grp.key}
-                    className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-slate-100/90 px-4 py-2.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">
-                          {grp.service}
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {grp.vesselName}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">
-                          <Calendar className="h-3 w-3 text-sky-600" />
-                          {grp.sailingDate}
-                        </span>
-                        {grp.changedCount > 0 && (
-                          <span className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                            변경 {grp.changedCount}건
-                          </span>
-                        )}
-                      </div>
+              <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1677px] table-fixed border-collapse text-left">
+                    {renderColGroup(false)}
+                    {renderTableHeader(false)}
+                    <tbody>
+                      {vesselGroups.map((grp) => (
+                        <React.Fragment key={grp.key}>
+                          <tr className="border-y border-slate-300 bg-slate-100/95">
+                            <td colSpan={16} className="px-4 py-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                  <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">
+                                    {grp.service}
+                                  </span>
+                                  <span className="text-sm font-bold text-slate-900">
+                                    {grp.vesselName}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">
+                                    <Calendar className="h-3 w-3 text-sky-600" />
+                                    {grp.sailingDate}
+                                  </span>
+                                  {grp.changedCount > 0 && (
+                                    <span className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                                      변경 {grp.changedCount}건
+                                    </span>
+                                  )}
+                                </div>
 
-                      <div className="flex items-center gap-4 text-xs">
-                        <span className="text-slate-600">
-                          건수 <strong>{grp.bookings.length}</strong>
-                        </span>
-                        <span className="text-slate-600">
-                          Base <strong className="tabular-nums">{grp.baseTeu}</strong>
-                        </span>
-                        <span className="text-slate-600">
-                          Kill{' '}
-                          <strong className="tabular-nums text-rose-600">+{grp.killTeu}</strong>
-                        </span>
-                        <span className="font-bold tabular-nums text-sky-800">
-                          Total {grp.totalTeu} TEU
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[1612px] table-fixed border-collapse text-left">
-                        {renderColGroup(false)}
-                        {renderTableHeader(false)}
-                        <tbody>{grp.bookings.map(renderExcelRows)}</tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
+                                <div className="flex items-center gap-4 text-xs">
+                                  <span className="text-slate-600">
+                                    건수 <strong>{grp.bookings.length}</strong>
+                                  </span>
+                                  <span className="text-slate-600">
+                                    Base <strong className="tabular-nums">{grp.baseTeu}</strong>
+                                  </span>
+                                  <span className="text-slate-600">
+                                    Kill{' '}
+                                    <strong className="tabular-nums text-rose-600">
+                                      +{grp.killTeu}
+                                    </strong>
+                                  </span>
+                                  <span className="font-bold tabular-nums text-sky-800">
+                                    Total {grp.totalTeu} TEU
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                          {grp.bookings.map(renderExcelRows)}
+                        </React.Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
@@ -1473,6 +1516,32 @@ export const CarrierPortal: React.FC = () => {
         booking={historyBooking}
         onClose={() => setHistoryBooking(null)}
       />
+
+      {detailPopup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+          onClick={() => setDetailPopup(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-900">{detailPopup.title}</h3>
+              <button
+                type="button"
+                onClick={() => setDetailPopup(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-700">
+              {detailPopup.content}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
