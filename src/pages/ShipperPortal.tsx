@@ -63,8 +63,8 @@ export const ShipperPortal: React.FC = () => {
   const [bookingNumber, setBookingNumber] = useState('');
   const [remarks, setRemarks] = useState('');
 
-  // BBK header + multi-cargo state
-  const [frCount, setFrCount] = useState<number>(1);
+  // BBK header + multi-cargo state (starts empty)
+  const [frCount, setFrCount] = useState<number>(0);
   const [slotKill, setSlotKill] = useState<number>(0);
   const [bbkItems, setBbkItems] = useState<BbkCargoItem[]>([]);
   const [editingBbkId, setEditingBbkId] = useState<string | null>(null);
@@ -75,16 +75,16 @@ export const ShipperPortal: React.FC = () => {
   const [bbkWeightTon, setBbkWeightTon] = useState<number>(0);
   const [bbkQty, setBbkQty] = useState<number>(1);
 
-  // Multi-OOG state
+  // Multi-OOG state (starts empty)
   const [oogItems, setOogItems] = useState<OogDetails[]>([]);
   const [editingOogId, setEditingOogId] = useState<string | null>(null);
   const [equipmentType, setEquipmentType] = useState<EquipmentType>('40FR');
   const [forwarderBookings, setForwarderBookings] = useState<BookingRecord[]>([]);
   const [quantity, setQuantity] = useState<number>(1);
-  const [lengthCm, setLengthCm] = useState<number>(600);
-  const [widthCm, setWidthCm] = useState<number>(250);
-  const [heightCm, setHeightCm] = useState<number>(260);
-  const [oogWeightTon, setOogWeightTon] = useState<number>(15);
+  const [lengthCm, setLengthCm] = useState<number>(0);
+  const [widthCm, setWidthCm] = useState<number>(0);
+  const [heightCm, setHeightCm] = useState<number>(0);
+  const [oogWeightTon, setOogWeightTon] = useState<number>(0);
 
   // UI feedback
   const [saving, setSaving] = useState(false);
@@ -138,7 +138,7 @@ export const ShipperPortal: React.FC = () => {
         setExistingBooking(record);
         setLoadingBooking(false);
         if (record) {
-          setCargoType(record.cargoType);
+          setCargoType('OOG');
           setForwarderName(record.forwarderName ?? '');
           setService(record.service ?? '');
           setPod(record.pod ?? '');
@@ -147,35 +147,30 @@ export const ShipperPortal: React.FC = () => {
           setBookingNumber(record.bookingNumber ?? '');
           setRemarks(record.remarks ?? '');
           if (record.bbk) {
-            setFrCount(record.bbk.frCount);
-            setSlotKill(record.bbk.slotKill);
-            const loadedBbk = getBbkItems(record);
-            setBbkItems(loadedBbk);
-            if (loadedBbk.length > 0) {
-              const firstBbk = loadedBbk[0];
-              setBbkDesc(firstBbk.description ?? '');
-              setBbkLengthCm(firstBbk.lengthCm);
-              setBbkWidthCm(firstBbk.widthCm);
-              setBbkHeightCm(firstBbk.heightCm);
-              setBbkWeightTon(firstBbk.weightTon);
-              setBbkQty(firstBbk.quantity ?? 1);
-            }
+            setFrCount(record.bbk.frCount ?? 0);
+            setSlotKill(record.bbk.slotKill ?? 0);
+            setBbkItems(getBbkItems(record));
           } else {
+            setFrCount(0);
+            setSlotKill(0);
             setBbkItems([]);
           }
-          const loadedOog = getOogItems(record);
-          setOogItems(loadedOog);
-          if (loadedOog.length > 0) {
-            const first = loadedOog[0];
-            setEquipmentType(first.equipmentType);
-            setQuantity(first.quantity ?? 1);
-            setLengthCm(first.lengthCm);
-            setWidthCm(first.widthCm);
-            setHeightCm(first.heightCm);
-            setOogWeightTon(first.weightTon);
-          }
+          setBbkDesc('');
+          setBbkLengthCm(0);
+          setBbkWidthCm(0);
+          setBbkHeightCm(0);
+          setBbkWeightTon(0);
+          setBbkQty(1);
+
+          setOogItems(getOogItems(record));
+          setLengthCm(0);
+          setWidthCm(0);
+          setHeightCm(0);
+          setOogWeightTon(0);
+          setQuantity(1);
         } else {
-          // New GPC: keep forwarderName empty unless pre-specified on issuance
+          // New GPC: start on OOG tab with empty values
+          setCargoType('OOG');
           setForwarderName(issuedMeta?.forwarderName ?? '');
           setService(issuedMeta?.service ?? '');
           setPod(issuedMeta?.pod ?? '');
@@ -185,6 +180,21 @@ export const ShipperPortal: React.FC = () => {
           setRemarks('');
           setOogItems([]);
           setEditingOogId(null);
+          setLengthCm(0);
+          setWidthCm(0);
+          setHeightCm(0);
+          setOogWeightTon(0);
+          setQuantity(1);
+          setFrCount(0);
+          setSlotKill(0);
+          setBbkItems([]);
+          setEditingBbkId(null);
+          setBbkDesc('');
+          setBbkLengthCm(0);
+          setBbkWidthCm(0);
+          setBbkHeightCm(0);
+          setBbkWeightTon(0);
+          setBbkQty(1);
         }
       },
       (err) => {
@@ -347,9 +357,13 @@ export const ShipperPortal: React.FC = () => {
       return;
     }
 
-    // Auto-include current active tab's item if user didn't click Add yet
+    // Auto-include current active tab's item ONLY if user actually entered dimensions/weight
     let finalOogItems = oogItems;
-    if (cargoType === 'OOG' && finalOogItems.length === 0) {
+    if (
+      cargoType === 'OOG' &&
+      finalOogItems.length === 0 &&
+      (lengthCm > 0 || widthCm > 0 || heightCm > 0 || oogWeightTon > 0)
+    ) {
       finalOogItems = [oogPreview];
       setOogItems(finalOogItems);
     }
@@ -375,9 +389,7 @@ export const ShipperPortal: React.FC = () => {
     }
 
     const hasBbkData =
-      cargoType === 'BBK' ||
-      finalBbkItems.length > 0 ||
-      (existingBooking?.bbk !== undefined && (frCount > 0 || slotKill > 0));
+      finalBbkItems.length > 0 || frCount > 0 || slotKill > 0;
 
     setSaving(true);
     setErrorMsg(null);

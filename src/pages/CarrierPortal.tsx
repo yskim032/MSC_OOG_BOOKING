@@ -455,11 +455,13 @@ export const CarrierPortal: React.FC = () => {
           <>
             <td
               rowSpan={rowCount}
-              className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle text-slate-600 ${cellRed(
+              className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle whitespace-nowrap text-slate-600 ${cellRed(
                 isFieldChanged(b, 'remarks')
               )}`}
             >
-              {b.remarks || '-'}
+              <div className="truncate" title={b.remarks || ''}>
+                {b.remarks || '-'}
+              </div>
             </td>
             <td
               rowSpan={rowCount}
@@ -579,7 +581,7 @@ export const CarrierPortal: React.FC = () => {
               isFieldChanged(b, 'pod')
             )}`}
           >
-            {b.pod || '-'}
+            <div className="truncate">{b.pod || '-'}</div>
           </td>
           <td
             rowSpan={rowCount}
@@ -587,7 +589,7 @@ export const CarrierPortal: React.FC = () => {
               isFieldChanged(b, 'forwarderName')
             )}`}
           >
-            {b.forwarderName || '-'}
+            <div className="truncate">{b.forwarderName || '-'}</div>
           </td>
           <td
             rowSpan={rowCount}
@@ -595,7 +597,7 @@ export const CarrierPortal: React.FC = () => {
               isFieldChanged(b, 'bookingNumber')
             )}`}
           >
-            {b.bookingNumber || '-'}
+            <div className="truncate">{b.bookingNumber || '-'}</div>
           </td>
         </>
       );
@@ -816,9 +818,37 @@ export const CarrierPortal: React.FC = () => {
     return renderedRows;
   };
 
+  const renderColGroup = (showVesselCols: boolean) => (
+    <colgroup>
+      <col className="w-[125px]" />
+      {showVesselCols && (
+        <>
+          <col className="w-[100px]" />
+          <col className="w-[160px]" />
+          <col className="w-[105px]" />
+        </>
+      )}
+      <col className="w-[130px]" />
+      <col className="w-[130px]" />
+      <col className="w-[120px]" />
+      <col className="w-[62px]" />
+      <col className="w-[90px]" />
+      <col className="w-[55px]" />
+      <col className="w-[240px]" />
+      <col className="w-[70px]" />
+      <col className="w-[65px]" />
+      <col className="w-[55px]" />
+      <col className="w-[60px]" />
+      <col className="w-[65px]" />
+      <col className="w-[170px]" />
+      <col className="w-[110px]" />
+      <col className="w-[165px]" />
+    </colgroup>
+  );
+
   const renderTableHeader = (showVesselCols: boolean) => (
     <thead>
-      <tr className="border-b border-slate-300 bg-slate-100 text-[11px] font-bold text-slate-700">
+      <tr className="border-b border-slate-300 bg-slate-100 text-[11px] font-bold whitespace-nowrap text-slate-700">
         <th className="border-r border-slate-300 px-2.5 py-2">GPC No.</th>
         {showVesselCols && (
           <>
@@ -1115,7 +1145,8 @@ export const CarrierPortal: React.FC = () => {
                     </div>
 
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left">
+                      <table className="w-full min-w-[1612px] table-fixed border-collapse text-left">
+                        {renderColGroup(false)}
                         {renderTableHeader(false)}
                         <tbody>{grp.bookings.map(renderExcelRows)}</tbody>
                       </table>
@@ -1126,7 +1157,8 @@ export const CarrierPortal: React.FC = () => {
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full min-w-[1977px] table-fixed border-collapse text-left">
+                    {renderColGroup(true)}
                     {renderTableHeader(true)}
                     <tbody>{filteredBookings.map(renderExcelRows)}</tbody>
                   </table>
