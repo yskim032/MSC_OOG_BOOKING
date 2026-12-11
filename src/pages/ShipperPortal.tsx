@@ -436,6 +436,9 @@ export const ShipperPortal: React.FC = () => {
     return existingBooking ? [existingBooking] : [];
   }, [forwarderBookings, existingBooking]);
 
+  const welcomeCustomerName =
+    issuedMeta?.forwarderName?.trim() || forwarderName.trim();
+
   return (
     <div className="min-h-screen bg-maritime-grid text-slate-900">
       {/* Top Navigation */}
@@ -530,6 +533,64 @@ export const ShipperPortal: React.FC = () => {
         ) : (
           /* Step 2: Booking Entry & Edit Workspace */
           <div className="space-y-6">
+            {/* Vibrant Light-Mode Welcome Banner when Forwarder Name is set */}
+            {welcomeCustomerName && (
+              <div className="relative overflow-hidden rounded-3xl border border-sky-200/80 bg-gradient-to-r from-sky-50 via-white to-amber-50/90 px-7 py-6 shadow-md shadow-sky-100/60">
+                {/* Decorative light-mode maritime graphic */}
+                <div className="pointer-events-none absolute -top-10 -right-10 h-44 w-44 rounded-full bg-gradient-to-br from-sky-200/40 to-amber-200/40 blur-2xl" />
+                <div className="pointer-events-none absolute right-6 bottom-0 opacity-20">
+                  <svg width="180" height="72" viewBox="0 0 180 72" fill="none">
+                    <path
+                      d="M0 54C30 34 60 34 90 54C120 74 150 74 180 54V72H0V54Z"
+                      fill="url(#mscWave)"
+                    />
+                    <path
+                      d="M0 36C35 16 70 16 105 36C140 56 160 52 180 38V72H0V36Z"
+                      fill="url(#mscWave2)"
+                      opacity="0.55"
+                    />
+                    <defs>
+                      <linearGradient id="mscWave" x1="0" y1="0" x2="180" y2="0" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#0284C7" />
+                        <stop offset="1" stopColor="#D97706" />
+                      </linearGradient>
+                      <linearGradient id="mscWave2" x1="0" y1="0" x2="180" y2="0" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#38BDF8" />
+                        <stop offset="1" stopColor="#F59E0B" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
+
+                <div className="relative flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="mb-1.5 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-[11px] font-bold tracking-wide text-sky-700 shadow-2xs ring-1 ring-sky-200">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      MSC KOREA PROJECT CARGO PORTAL
+                    </div>
+                    <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                      <span className="bg-gradient-to-r from-sky-700 via-indigo-700 to-amber-600 bg-clip-text text-transparent">
+                        {welcomeCustomerName}
+                      </span>
+                      님, 환영합니다!
+                    </h2>
+                    <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
+                      MSC KOREA 고객사 전용 BBK · OOG 북킹 시스템에 접속하셨습니다. 아래에서 화물 제원 및 선적 일정을 간편하게 입력·수정하실 수 있습니다.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-1 rounded-2xl bg-white/85 px-4 py-2.5 text-right shadow-2xs ring-1 ring-slate-200/80 backdrop-blur-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Active GPC Code
+                    </span>
+                    <span className="font-mono text-base font-extrabold text-slate-900">
+                      {activeGpc}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Status Banner (no dark-navy GPC square icon) */}
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">

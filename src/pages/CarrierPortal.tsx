@@ -81,6 +81,10 @@ export const CarrierPortal: React.FC = () => {
   const [cargoFilter, setCargoFilter] = useState<'ALL' | 'OOG' | 'BBK'>('ALL');
   const [onlyChanged, setOnlyChanged] = useState(false);
 
+  const [editingGroupKey, setEditingGroupKey] = useState<string | null>(null);
+  const [editingGroupDate, setEditingGroupDate] = useState<string>('');
+  const [savingGroupDate, setSavingGroupDate] = useState(false);
+
   // Modals & notifications
   const [historyBooking, setHistoryBooking] = useState<BookingRecord | null>(null);
   const [detailPopup, setDetailPopup] = useState<{ title: string; content: string } | null>(
@@ -210,6 +214,26 @@ export const CarrierPortal: React.FC = () => {
     if (!b.hasUnreviewedChanges) return false;
     if (b.changedFields.includes('NEW_BOOKING')) return true;
     return fields.some((f) => b.changedFields.includes(f));
+  };
+
+  const handleSaveGroupDate = async (grp: VesselGroup) => {
+    if (!editingGroupDate) return;
+    setSavingGroupDate(true);
+    try {
+      for (const b of grp.bookings) {
+        await saveBooking(
+          {
+            ...b,
+            sailingDate: editingGroupDate,
+            lastUpdatedBy: 'CARRIER',
+          },
+          'CARRIER'
+        );
+      }
+      setEditingGroupKey(null);
+    } finally {
+      setSavingGroupDate(false);
+    }
   };
 
   const handleCopyShipperLink = (gpcNumber: string) => {
@@ -1145,10 +1169,49 @@ export const CarrierPortal: React.FC = () => {
                                   <span className="text-sm font-bold text-slate-900">
                                     {grp.vesselName}
                                   </span>
-                                  <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">
-                                    <Calendar className="h-3 w-3 text-sky-600" />
-                                    {grp.sailingDate}
-                                  </span>
+                                  {editingGroupKey === grp.key ? (
+                                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2 py-1 ring-1 ring-sky-400">
+                                      <input
+                                        type="date"
+                                        value={editingGroupDate}
+                                        onChange={(e) => setEditingGroupDate(e.target.value)}
+                                        className="text-xs font-semibold text-slate-800 outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={savingGroupDate}
+                                        onClick={() => handleSaveGroupDate(grp)}
+                                        className="rounded bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-sky-700 disabled:opacity-60"
+                                      >
+                                        {savingGroupDate ? '...' : '저장'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingGroupKey(null)}
+                                        className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100"
+                                      >
+                                        취소
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingGroupKey(grp.key);
+                                        setEditingGroupDate(
+                                          grp.sailingDate === 'ETD 미정' ? '' : grp.sailingDate
+                                        );
+                                      }}
+                                      title="선사 권한으로 선박 날짜(ETD) 수정"
+                                      className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 transition hover:bg-sky-50 hover:text-sky-700 hover:ring-sky-300"
+                                    >
+                                      <Calendar className="h-3 w-3 text-sky-600" />
+                                      {grp.sailingDate}
+                                      <span className="ml-0.5 text-[10px] font-normal text-sky-600">
+                                        (수정)
+                                      </span>
+                                    </button>
+                                  )}
                                   {grp.changedCount > 0 && (
                                     <span className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
                                       변경 {grp.changedCount}건
