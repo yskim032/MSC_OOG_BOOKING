@@ -25,6 +25,7 @@ export interface BbkDetails {
 }
 
 export interface OogDetails {
+  id?: string;
   equipmentType: EquipmentType;
   lengthCm: number;
   widthCm: number;
@@ -70,7 +71,10 @@ export interface BookingRecord {
   bookingNumber: string;
   remarks?: string;
   bbk?: BbkDetails;
+  /** Legacy single OOG item (auto-migrated to oogItems when read) */
   oog?: OogDetails;
+  /** Multiple OOG items per GPC */
+  oogItems?: OogDetails[];
   createdAt: string;
   updatedAt: string;
   lastUpdatedBy: 'SHIPPER' | 'CARRIER';

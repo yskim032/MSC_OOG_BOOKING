@@ -14,7 +14,11 @@ import type {
   EquipmentSpecsMap,
   HistoryEntry,
 } from './types';
-import { DEFAULT_EQUIPMENT_SPECS, diffBookingRecords } from './utils/oogCalculator';
+import {
+  DEFAULT_EQUIPMENT_SPECS,
+  DEFAULT_SERVICES,
+  diffBookingRecords,
+} from './utils/oogCalculator';
 
 const firebaseConfig = {
   databaseURL: 'https://msc-oog-e48d3-default-rtdb.firebaseio.com',
@@ -31,6 +35,13 @@ function normalizeBookingRecord(raw: unknown): BookingRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const data = raw as Partial<BookingRecord>;
   if (!data.gpcNumber) return null;
+
+  const oogItems = Array.isArray(data.oogItems)
+    ? data.oogItems
+    : data.oog
+      ? [data.oog]
+      : undefined;
+
   return {
     gpcNumber: data.gpcNumber,
     cargoType: data.cargoType ?? 'OOG',
@@ -42,6 +53,7 @@ function normalizeBookingRecord(raw: unknown): BookingRecord | null {
     remarks: data.remarks ?? '',
     bbk: data.bbk,
     oog: data.oog,
+    oogItems,
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
     lastUpdatedBy: data.lastUpdatedBy ?? 'SHIPPER',
@@ -57,7 +69,6 @@ function normalizeBookingRecord(raw: unknown): BookingRecord | null {
 
 /**
  * Shipper Portal: Subscribe ONLY to a single GPC booking record.
- * Ensures shippers cannot view other shippers' bookings.
  */
 export function subscribeBookingByGpc(
   gpcNumber: string,
@@ -192,9 +203,6 @@ export async function saveBooking(
   return updatedRecord;
 }
 
-/**
- * Carrier Portal: Acknowledge / clear red change highlights after Trade/CS review.
- */
 export async function acknowledgeBookingChanges(gpcNumber: string): Promise<void> {
   const cleanGpc = normalizeGpcNumber(gpcNumber);
   const bookingRef = ref(db, `bookings/${cleanGpc}`);
@@ -230,9 +238,6 @@ export async function deleteBooking(gpcNumber: string): Promise<void> {
   await remove(ref(db, `bookings/${cleanGpc}`));
 }
 
-/**
- * Subscribe to Equipment Base Dimensions configured in Carrier Portal.
- */
 export function subscribeEquipmentSpecs(
   onData: (specs: EquipmentSpecsMap) => void
 ): Unsubscribe {
@@ -254,6 +259,32 @@ export function subscribeEquipmentSpecs(
 
 export async function saveEquipmentSpecs(specs: EquipmentSpecsMap): Promise<void> {
   await set(ref(db, 'settings/equipmentSpecs'), sanitizeForFirebase(specs));
+}
+
+export function subscribeServices(onData: (services: string[]) => void): Unsubscribe {
+  const servicesRef = ref(db, 'settings/services');
+  return onValue(servicesRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      onData(DEFAULT_SERVICES);
+      return;
+    }
+    const raw = snapshot.val();
+    if (Array.isArray(raw)) {
+      const cleaned = raw
+        .map((s) => String(s).trim().toUpperCase())
+        .filter(Boolean);
+      onData(cleaned.length > 0 ? cleaned : DEFAULT_SERVICES);
+    } else {
+      onData(DEFAULT_SERVICES);
+    }
+  });
+}
+
+export async function saveServices(services: string[]): Promise<void> {
+  const cleaned = Array.from(
+    new Set(services.map((s) => s.trim().toUpperCase()).filter(Boolean))
+  );
+  await set(ref(db, 'settings/services'), cleaned);
 }
 
 function sanitizeForFirebase<T>(obj: T): T {

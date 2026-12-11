@@ -8,6 +8,18 @@ import type {
   OogDetails,
 } from '../types';
 
+export const DEFAULT_SERVICES: string[] = [
+  'LION',
+  'DRAGON',
+  'SWAN',
+  'ALBATROSS',
+  'ORIGAMI',
+  'PERTIWI',
+  'KAGUYA',
+  'SEAGULL',
+  'NEW ORIZURU',
+];
+
 export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
   '20FR/20HF': {
     type: '20FR/20HF',
@@ -80,7 +92,8 @@ export function calculateOogMetrics(
   heightCm: number,
   weightTon: number,
   quantity: number,
-  specs: EquipmentSpecsMap = DEFAULT_EQUIPMENT_SPECS
+  specs: EquipmentSpecsMap = DEFAULT_EQUIPMENT_SPECS,
+  id?: string
 ): OogDetails {
   const spec: EquipmentSpec = specs[equipmentType] ?? DEFAULT_EQUIPMENT_SPECS[equipmentType];
   const safeQty = Math.max(1, Math.floor(quantity || 1));
@@ -106,6 +119,7 @@ export function calculateOogMetrics(
   const totalTeu = baseTeu + killTeu;
 
   return {
+    id: id ?? `oog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     equipmentType,
     lengthCm,
     widthCm,
@@ -131,8 +145,39 @@ export function formatClassificationLabel(
   sizeGroup: 20 | 40,
   classification: OogClassification
 ): string {
-  if (classification === 'IG') return `${sizeGroup}IG (In-Gauge)`;
+  if (classification === 'IG') return `${sizeGroup}IG`;
   return `${sizeGroup}${classification}`;
+}
+
+export function getOogItems(record: BookingRecord): OogDetails[] {
+  if (record.oogItems && record.oogItems.length > 0) return record.oogItems;
+  if (record.oog) return [record.oog];
+  return [];
+}
+
+export function summarizeOogItems(items: OogDetails[]): {
+  baseTeu: number;
+  killTeu: number;
+  totalTeu: number;
+} {
+  return items.reduce(
+    (acc, item) => ({
+      baseTeu: acc.baseTeu + (item.baseTeu || 0),
+      killTeu: acc.killTeu + (item.killTeu || 0),
+      totalTeu: acc.totalTeu + (item.totalTeu || 0),
+    }),
+    { baseTeu: 0, killTeu: 0, totalTeu: 0 }
+  );
+}
+
+function summarizeOogListText(items: OogDetails[]): string {
+  if (!items || items.length === 0) return '-';
+  return items
+    .map(
+      (i) =>
+        `${i.equipmentType}x${i.quantity}(${i.lengthCm}x${i.widthCm}x${i.heightCm}cm,${i.weightTon}t,${i.classification})`
+    )
+    .join(' / ');
 }
 
 export function diffBookingRecords(
@@ -166,15 +211,28 @@ export function diffBookingRecords(
     compare('bbk.slotKill', 'SLOT KILL (TEU)', prev.bbk?.slotKill, next.bbk.slotKill);
   }
 
-  if (next.cargoType === 'OOG' && next.oog) {
-    compare('oog.equipmentType', '장비 타입', prev.oog?.equipmentType, next.oog.equipmentType);
-    compare('oog.quantity', '수량 (Qty)', prev.oog?.quantity, next.oog.quantity);
-    compare('oog.lengthCm', '길이 L (cm)', prev.oog?.lengthCm, next.oog.lengthCm);
-    compare('oog.widthCm', '너비 W (cm)', prev.oog?.widthCm, next.oog.widthCm);
-    compare('oog.heightCm', '높이 H (cm)', prev.oog?.heightCm, next.oog.heightCm);
-    compare('oog.weightTon', '무게 (Ton)', prev.oog?.weightTon, next.oog.weightTon);
-    compare('oog.classification', 'OOG 판정', prev.oog?.classification, next.oog.classification);
-    compare('oog.killTeu', 'KILL TEU', prev.oog?.killTeu, next.oog.killTeu);
+  if (next.cargoType === 'OOG') {
+    const prevItems = getOogItems(prev);
+    const nextItems = getOogItems(next);
+    const prevSummary = summarizeOogListText(prevItems);
+    const nextSummary = summarizeOogListText(nextItems);
+    if (prevSummary !== nextSummary) {
+      changedFields.push('oogItems');
+      changes.push({
+        field: 'oogItems',
+        label: 'OOG 장비 및 제원',
+        oldValue: prevSummary,
+        newValue: nextSummary,
+      });
+    }
+    const prevTeu = summarizeOogItems(prevItems);
+    const nextTeu = summarizeOogItems(nextItems);
+    if (prevTeu.killTeu !== nextTeu.killTeu) {
+      changedFields.push('oog.killTeu');
+    }
+    if (prevTeu.baseTeu !== nextTeu.baseTeu) {
+      changedFields.push('oog.baseTeu');
+    }
   }
 
   return { changedFields, changes };

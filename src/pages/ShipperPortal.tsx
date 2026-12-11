@@ -1,48 +1,42 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
-  Package,
-  Ship,
   Save,
   History,
   CheckCircle2,
   AlertCircle,
   LogOut,
-  Box,
-  Layers,
+  Plus,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import {
   normalizeGpcNumber,
   saveBooking,
   subscribeBookingByGpc,
   subscribeEquipmentSpecs,
+  subscribeServices,
 } from '../firebase';
 import type {
   BookingRecord,
   CargoType,
   EquipmentSpecsMap,
   EquipmentType,
+  OogDetails,
 } from '../types';
 import {
   calculateOogMetrics,
   DEFAULT_EQUIPMENT_SPECS,
+  DEFAULT_SERVICES,
   EQUIPMENT_TYPES,
+  formatClassificationLabel,
+  getOogItems,
+  summarizeOogItems,
 } from '../utils/oogCalculator';
 import { MscLogo } from '../components/MscLogo';
+import { HeaderContacts } from '../components/HeaderContacts';
 import { OogVisualizer } from '../components/OogVisualizer';
 import { BookingHistoryModal } from '../components/BookingHistoryModal';
-
-const SERVICE_SUGGESTIONS = [
-  'LION',
-  'DRAGON',
-  'SWAN',
-  'ALBATROSS',
-  'ORIGAMI',
-  'PERTIWI',
-  'KAGUYA',
-  'SEAGULL',
-  'NEW ORIZURU',
-];
 
 export const ShipperPortal: React.FC = () => {
   const [gpcInput, setGpcInput] = useState('');
@@ -50,8 +44,9 @@ export const ShipperPortal: React.FC = () => {
   const [existingBooking, setExistingBooking] = useState<BookingRecord | null>(null);
   const [loadingBooking, setLoadingBooking] = useState(false);
   const [specs, setSpecs] = useState<EquipmentSpecsMap>(DEFAULT_EQUIPMENT_SPECS);
+  const [serviceList, setServiceList] = useState<string[]>(DEFAULT_SERVICES);
 
-  // Form state
+  // Common form state (forwarderName starts completely empty!)
   const [cargoType, setCargoType] = useState<CargoType>('OOG');
   const [forwarderName, setForwarderName] = useState('');
   const [service, setService] = useState('');
@@ -66,7 +61,9 @@ export const ShipperPortal: React.FC = () => {
   const [bbkWeightTon, setBbkWeightTon] = useState<number>(0);
   const [slotKill, setSlotKill] = useState<number>(0);
 
-  // OOG state
+  // Multi-OOG state
+  const [oogItems, setOogItems] = useState<OogDetails[]>([]);
+  const [editingOogId, setEditingOogId] = useState<string | null>(null);
   const [equipmentType, setEquipmentType] = useState<EquipmentType>('40FR/40HF');
   const [quantity, setQuantity] = useState<number>(1);
   const [lengthCm, setLengthCm] = useState<number>(600);
@@ -80,15 +77,17 @@ export const ShipperPortal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Subscribe to Carrier Equipment Base Specs from Firebase
+  // Subscribe to Carrier Equipment Base Specs & Services from Firebase
   useEffect(() => {
-    const unsub = subscribeEquipmentSpecs((nextSpecs) => {
-      setSpecs(nextSpecs);
-    });
-    return () => unsub();
+    const unsubSpecs = subscribeEquipmentSpecs((nextSpecs) => setSpecs(nextSpecs));
+    const unsubSvcs = subscribeServices((nextSvcs) => setServiceList(nextSvcs));
+    return () => {
+      unsubSpecs();
+      unsubSvcs();
+    };
   }, []);
 
-  // Support ?gpc=GPSKRB123 deep-link from email
+  // Support ?gpc=GPSKRB123 deep-link
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const gpcParam = params.get('gpc');
@@ -116,11 +115,11 @@ export const ShipperPortal: React.FC = () => {
         setLoadingBooking(false);
         if (record) {
           setCargoType(record.cargoType);
-          setForwarderName(record.forwarderName);
-          setService(record.service);
-          setVesselName(record.vesselName);
-          setSailingDate(record.sailingDate);
-          setBookingNumber(record.bookingNumber);
+          setForwarderName(record.forwarderName ?? '');
+          setService(record.service ?? '');
+          setVesselName(record.vesselName ?? '');
+          setSailingDate(record.sailingDate ?? '');
+          setBookingNumber(record.bookingNumber ?? '');
           setRemarks(record.remarks ?? '');
           if (record.bbk) {
             setFrCount(record.bbk.frCount);
@@ -128,14 +127,26 @@ export const ShipperPortal: React.FC = () => {
             setBbkWeightTon(record.bbk.weightTon ?? 0);
             setSlotKill(record.bbk.slotKill);
           }
-          if (record.oog) {
-            setEquipmentType(record.oog.equipmentType);
-            setQuantity(record.oog.quantity ?? 1);
-            setLengthCm(record.oog.lengthCm);
-            setWidthCm(record.oog.widthCm);
-            setHeightCm(record.oog.heightCm);
-            setOogWeightTon(record.oog.weightTon);
+          const loadedOog = getOogItems(record);
+          setOogItems(loadedOog);
+          if (loadedOog.length > 0) {
+            const first = loadedOog[0];
+            setEquipmentType(first.equipmentType);
+            setQuantity(first.quantity ?? 1);
+            setLengthCm(first.lengthCm);
+            setWidthCm(first.widthCm);
+            setHeightCm(first.heightCm);
+            setOogWeightTon(first.weightTon);
           }
+        } else {
+          // New GPC: keep forwarderName empty!
+          setForwarderName('');
+          setBookingNumber('');
+          setVesselName('');
+          setSailingDate('');
+          setRemarks('');
+          setOogItems([]);
+          setEditingOogId(null);
         }
       },
       (err) => {
@@ -154,9 +165,19 @@ export const ShipperPortal: React.FC = () => {
       Number(heightCm) || 0,
       Number(oogWeightTon) || 0,
       Number(quantity) || 1,
-      specs
+      specs,
+      editingOogId ?? undefined
     );
-  }, [equipmentType, lengthCm, widthCm, heightCm, oogWeightTon, quantity, specs]);
+  }, [equipmentType, lengthCm, widthCm, heightCm, oogWeightTon, quantity, specs, editingOogId]);
+
+  const oogTotals = useMemo(() => summarizeOogItems(oogItems), [oogItems]);
+
+  const serviceOptions = useMemo(() => {
+    if (service && !serviceList.includes(service)) {
+      return [service, ...serviceList];
+    }
+    return serviceList;
+  }, [service, serviceList]);
 
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,14 +196,62 @@ export const ShipperPortal: React.FC = () => {
     setExistingBooking(null);
     setSaveSuccess(null);
     setErrorMsg(null);
+    setEditingOogId(null);
+  };
+
+  const handleAddOrUpdateOogItem = () => {
+    const computed = calculateOogMetrics(
+      equipmentType,
+      Number(lengthCm) || 0,
+      Number(widthCm) || 0,
+      Number(heightCm) || 0,
+      Number(oogWeightTon) || 0,
+      Number(quantity) || 1,
+      specs,
+      editingOogId ?? undefined
+    );
+
+    if (editingOogId) {
+      setOogItems((prev) =>
+        prev.map((item) => (item.id === editingOogId ? computed : item))
+      );
+      setEditingOogId(null);
+    } else {
+      setOogItems((prev) => [...prev, computed]);
+    }
+  };
+
+  const handleEditOogItem = (item: OogDetails) => {
+    setEditingOogId(item.id ?? null);
+    setEquipmentType(item.equipmentType);
+    setQuantity(item.quantity);
+    setLengthCm(item.lengthCm);
+    setWidthCm(item.widthCm);
+    setHeightCm(item.heightCm);
+    setOogWeightTon(item.weightTon);
+  };
+
+  const handleDeleteOogItem = (id?: string) => {
+    if (!id) return;
+    setOogItems((prev) => prev.filter((item) => item.id !== id));
+    if (editingOogId === id) {
+      setEditingOogId(null);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeGpc) return;
-    if (!forwarderName.trim() || !vesselName.trim() || !service.trim() || !bookingNumber.trim()) {
-      setErrorMsg('포워더명, 서비스, 선명, 북킹 넘버는 필수 입력 항목입니다.');
+    if (!forwarderName.trim() || !vesselName.trim() || !service.trim()) {
+      setErrorMsg('포워더명, 서비스, 선명은 필수 입력 항목입니다.');
       return;
+    }
+
+    // If user didn't click "+ 장비 추가" yet and list is empty, include current form item
+    let finalOogItems = oogItems;
+    if (cargoType === 'OOG' && finalOogItems.length === 0) {
+      finalOogItems = [oogPreview];
+      setOogItems(finalOogItems);
     }
 
     setSaving(true);
@@ -211,14 +280,14 @@ export const ShipperPortal: React.FC = () => {
                 },
               }
             : {
-                oog: oogPreview,
+                oogItems: finalOogItems,
               }),
         },
         'SHIPPER'
       );
 
       setSaveSuccess(
-        `[${activeGpc}] 북킹 정보가 성공적으로 저장되었습니다. MSC 담당자에게 실시간 반영됩니다.`
+        `[${activeGpc}] 북킹 정보가 성공적으로 저장되었습니다. 아래 저장 내역에서 확인하실 수 있습니다.`
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '저장 중 오류가 발생했습니다.');
@@ -227,51 +296,51 @@ export const ShipperPortal: React.FC = () => {
     }
   };
 
+  const savedOogRows = existingBooking ? getOogItems(existingBooking) : [];
+
   return (
     <div className="min-h-screen bg-maritime-grid text-slate-900">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <MscLogo
             subtitle="BBK · OOG Shipper Booking Portal"
             badge="화주 전용 포털"
           />
-          {activeGpc && (
-            <div className="flex items-center gap-2">
-              <span className="hidden rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
-                GPC: <span className="text-slate-900">{activeGpc}</span>
-              </span>
-              {existingBooking && (
+
+          <div className="flex items-center gap-4">
+            <HeaderContacts />
+            {activeGpc && (
+              <div className="flex items-center gap-2">
+                {existingBooking && (
+                  <button
+                    type="button"
+                    onClick={() => setHistoryOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+                  >
+                    <History className="h-3.5 w-3.5 text-sky-600" />
+                    변경 이력 ({existingBooking.history?.length ?? 0})
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setHistoryOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+                  onClick={handleResetGpc}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
                 >
-                  <History className="h-3.5 w-3.5 text-sky-600" />
-                  변경 이력 ({existingBooking.history?.length ?? 0})
+                  <LogOut className="h-3.5 w-3.5" />
+                  다른 GPC
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={handleResetGpc}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                다른 GPC 조회
-              </button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {!activeGpc ? (
           /* Step 1: GPC Number Access Gate */
           <div className="mx-auto mt-8 max-w-xl">
             <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/50">
-              <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-sky-200">
-                <Search className="h-6 w-6" />
-              </div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">
                 GPC 넘버로 북킹 정보 입력 및 조회
               </h1>
@@ -321,15 +390,15 @@ export const ShipperPortal: React.FC = () => {
           </div>
         ) : (
           /* Step 2: Booking Entry & Edit Workspace */
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Status Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 font-mono text-xs font-bold text-amber-400">
-                  GPC
-                </div>
+          <div className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Status Banner (no dark-navy GPC square icon) */}
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-600">
+                      GPC
+                    </span>
                     <h2 className="text-lg font-bold text-slate-900">{activeGpc}</h2>
                     {loadingBooking ? (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">
@@ -345,344 +414,614 @@ export const ShipperPortal: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500">
                     {existingBooking
                       ? `최종 수정: ${new Date(existingBooking.updatedAt).toLocaleString('ko-KR')}`
                       : '아래 항목을 입력 후 저장하시면 MSC KOREA 시스템에 즉시 반영됩니다.'}
                   </p>
                 </div>
-              </div>
 
-              {/* Cargo Type Switcher */}
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => setCargoType('OOG')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
-                    cargoType === 'OOG'
-                      ? 'bg-white text-sky-700 shadow-xs ring-1 ring-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Box className="h-3.5 w-3.5" />
-                  OOG (Out of Gauge)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCargoType('BBK')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
-                    cargoType === 'BBK'
-                      ? 'bg-white text-amber-700 shadow-xs ring-1 ring-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  BBK (Breakbulk)
-                </button>
-              </div>
-            </div>
-
-            {saveSuccess && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm font-medium text-emerald-800 shadow-2xs">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                {saveSuccess}
-              </div>
-            )}
-
-            {errorMsg && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-sm font-medium text-rose-800 shadow-2xs">
-                <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
-                {errorMsg}
-              </div>
-            )}
-
-            {/* Common Booking & Vessel Info */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-              <div className="mb-5 flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Ship className="h-4 w-4 text-sky-600" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  기본 북킹 및 모선 정보 (General & Vessel Info)
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    포워더명 (Forwarder Name) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={forwarderName}
-                    onChange={(e) => setForwarderName(e.target.value)}
-                    placeholder="예: LX 판토스 / 현대글로비스"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    북킹 넘버 (Booking No.) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={bookingNumber}
-                    onChange={(e) => setBookingNumber(e.target.value.toUpperCase())}
-                    placeholder="예: EBKG12345678"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    서비스 (Service) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="msc-services"
-                    value={service}
-                    onChange={(e) => setService(e.target.value.toUpperCase())}
-                    placeholder="예: LION, DRAGON, SWAN"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
-                  <datalist id="msc-services">
-                    {SERVICE_SUGGESTIONS.map((s) => (
-                      <option key={s} value={s} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    선명 (Vessel Name) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={vesselName}
-                    onChange={(e) => setVesselName(e.target.value.toUpperCase())}
-                    placeholder="예: MSC GULSUN 425W"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    선박 날짜 / ETD (Sailing Date)
-                  </label>
-                  <input
-                    type="date"
-                    value={sailingDate}
-                    onChange={(e) => setSailingDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    비고 (Remarks)
-                  </label>
-                  <input
-                    type="text"
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="특이사항 또는 요청사항"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                  />
+                {/* Cargo Type Switcher */}
+                <div className="inline-flex rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setCargoType('OOG')}
+                    className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                      cargoType === 'OOG'
+                        ? 'bg-white text-sky-700 shadow-xs ring-1 ring-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    OOG (Out of Gauge)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCargoType('BBK')}
+                    className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                      cargoType === 'BBK'
+                        ? 'bg-white text-amber-700 shadow-xs ring-1 ring-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    BBK (Breakbulk)
+                  </button>
                 </div>
               </div>
-            </section>
 
-            {/* Cargo Specific Section */}
-            {cargoType === 'BBK' ? (
+              {saveSuccess && (
+                <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm font-medium text-emerald-800 shadow-2xs">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                  {saveSuccess}
+                </div>
+              )}
+
+              {errorMsg && (
+                <div className="flex items-center gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-sm font-medium text-rose-800 shadow-2xs">
+                  <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+                  {errorMsg}
+                </div>
+              )}
+
+              {/* Common Booking & Vessel Info */}
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-                <div className="mb-5 flex items-center gap-2 border-b border-slate-100 pb-3">
-                  <Package className="h-4 w-4 text-amber-600" />
+                <div className="mb-5 border-b border-slate-100 pb-3">
                   <h3 className="text-sm font-bold text-slate-900">
-                    BBK (Breakbulk) 상세 정보
+                    기본 북킹 및 모선 정보 (General & Vessel Info)
                   </h3>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      FR 갯수 (Flat Rack Count)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={frCount}
-                      onChange={(e) => setFrCount(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      화물 제원 (Cargo Dimensions / Spec)
+                      포워더명 (Forwarder Name) *
                     </label>
                     <input
                       type="text"
-                      value={cargoDimensions}
-                      onChange={(e) => setCargoDimensions(e.target.value)}
-                      placeholder="예: 1,450 × 380 × 320 cm (Transformer 1pc)"
+                      required
+                      value={forwarderName}
+                      onChange={(e) => setForwarderName(e.target.value)}
+                      placeholder="포워더명을 입력하세요"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      중량 (Ton)
+                      북킹 넘버 (Booking No. / 선택)
                     </label>
                     <input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      value={bbkWeightTon}
-                      onChange={(e) => setBbkWeightTon(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      type="text"
+                      value={bookingNumber}
+                      onChange={(e) => setBookingNumber(e.target.value.toUpperCase())}
+                      placeholder="미확정 시 빈칸 가능"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      SLOT KILL (TEU)
+                      서비스 (Service) *
+                    </label>
+                    <select
+                      required
+                      value={service}
+                      onChange={(e) => setService(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                    >
+                      <option value="">서비스 선택</option>
+                      {serviceOptions.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      선명 (Vessel Name) *
                     </label>
                     <input
-                      type="number"
-                      min={0}
-                      value={slotKill}
-                      onChange={(e) => setSlotKill(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold tabular-nums text-rose-600 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      type="text"
+                      required
+                      value={vesselName}
+                      onChange={(e) => setVesselName(e.target.value.toUpperCase())}
+                      placeholder="예: MSC GULSUN 425W"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      선박 날짜 / ETD (Sailing Date)
+                    </label>
+                    <input
+                      type="date"
+                      value={sailingDate}
+                      onChange={(e) => setSailingDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      비고 (Remarks)
+                    </label>
+                    <input
+                      type="text"
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      placeholder="특이사항 또는 요청사항"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
                     />
                   </div>
                 </div>
               </section>
-            ) : (
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-6">
-                  <div className="mb-5 flex items-center gap-2 border-b border-slate-100 pb-3">
-                    <Box className="h-4 w-4 text-sky-600" />
+
+              {/* Cargo Specific Section */}
+              {cargoType === 'BBK' ? (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+                  <div className="mb-5 border-b border-slate-100 pb-3">
                     <h3 className="text-sm font-bold text-slate-900">
-                      OOG 장비 및 화물 제원 입력
+                      BBK (Breakbulk) 상세 정보
                     </h3>
                   </div>
 
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          장비 선택 (Equipment) *
-                        </label>
-                        <select
-                          value={equipmentType}
-                          onChange={(e) => setEquipmentType(e.target.value as EquipmentType)}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        >
-                          {EQUIPMENT_TYPES.map((eq) => (
-                            <option key={eq} value={eq}>
-                              {eq}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          수량 (Qty)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={quantity}
-                          onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        />
-                      </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        FR 갯수 (Flat Rack Count)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={frCount}
+                        onChange={(e) => setFrCount(Number(e.target.value))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          길이 L (cm)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={lengthCm}
-                          onChange={(e) => setLengthCm(Number(e.target.value))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          너비 W (cm)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={widthCm}
-                          onChange={(e) => setWidthCm(Number(e.target.value))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          높이 H (cm)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={heightCm}
-                          onChange={(e) => setHeightCm(Number(e.target.value))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          무게 (Ton)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min={0}
-                          value={oogWeightTon}
-                          onChange={(e) => setOogWeightTon(Number(e.target.value))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
-                        />
-                      </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        화물 제원 (Cargo Dimensions / Spec)
+                      </label>
+                      <input
+                        type="text"
+                        value={cargoDimensions}
+                        onChange={(e) => setCargoDimensions(e.target.value)}
+                        placeholder="예: 1,450 × 380 × 320 cm"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      />
                     </div>
 
-                    <div className="rounded-xl bg-sky-50/70 p-3.5 text-xs leading-relaxed text-sky-900 ring-1 ring-sky-200/70">
-                      <span className="font-semibold">자동 판정 기준:</span> 20ft (Base 1 TEU) 기준 OH +1 / OW +2 / FV +5 TEU, 40ft (Base 2 TEU) 기준 OH +2 / OW +4 / FV +10 TEU가 자동 적용됩니다.
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        중량 (Ton)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        value={bbkWeightTon}
+                        onChange={(e) => setBbkWeightTon(Number(e.target.value))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        SLOT KILL (TEU)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={slotKill}
+                        onChange={(e) => setSlotKill(Number(e.target.value))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold tabular-nums text-rose-600 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                      />
                     </div>
                   </div>
                 </section>
+              ) : (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-6">
+                      <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h3 className="text-sm font-bold text-slate-900">
+                          OOG 장비 및 화물 제원 입력
+                        </h3>
+                        {editingOogId && (
+                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                            선택 항목 수정 중
+                          </span>
+                        )}
+                      </div>
 
-                <div className="lg:col-span-6">
-                  <OogVisualizer spec={specs[equipmentType]} oog={oogPreview} />
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              장비 선택 (Equipment) *
+                            </label>
+                            <select
+                              value={equipmentType}
+                              onChange={(e) =>
+                                setEquipmentType(e.target.value as EquipmentType)
+                              }
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            >
+                              {EQUIPMENT_TYPES.map((eq) => (
+                                <option key={eq} value={eq}>
+                                  {eq}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              수량 (Qty)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={quantity}
+                              onChange={(e) =>
+                                setQuantity(Math.max(1, Number(e.target.value)))
+                              }
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              길이 L (cm)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={lengthCm}
+                              onChange={(e) => setLengthCm(Number(e.target.value))}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              너비 W (cm)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={widthCm}
+                              onChange={(e) => setWidthCm(Number(e.target.value))}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              높이 H (cm)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={heightCm}
+                              onChange={(e) => setHeightCm(Number(e.target.value))}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                              무게 (Ton)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.1"
+                              min={0}
+                              value={oogWeightTon}
+                              onChange={(e) => setOogWeightTon(Number(e.target.value))}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-slate-500">
+                            여러 장비 타입이 있는 경우 추가 버튼을 눌러 목록에 담아주세요.
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {editingOogId && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingOogId(null)}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                수정 취소
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={handleAddOrUpdateOogItem}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-sky-700"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              {editingOogId ? '장비 수정 반영' : '장비 목록에 추가'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <div className="lg:col-span-6">
+                      <OogVisualizer spec={specs[equipmentType]} oog={oogPreview} />
+                    </div>
+                  </div>
+
+                  {/* Multi-OOG Equipment List */}
+                  <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+                      <h4 className="text-xs font-bold text-slate-800">
+                        입력된 OOG 장비 목록 ({oogItems.length}건)
+                      </h4>
+                      <div className="flex items-center gap-4 text-xs">
+                        <span className="text-slate-500">
+                          합계 Base: <strong className="tabular-nums text-slate-900">{oogTotals.baseTeu}</strong>
+                        </span>
+                        <span className="text-slate-500">
+                          합계 Kill: <strong className="tabular-nums text-rose-600">+{oogTotals.killTeu}</strong>
+                        </span>
+                        <span className="font-bold tabular-nums text-sky-700">
+                          총 {oogTotals.totalTeu} TEU
+                        </span>
+                      </div>
+                    </div>
+
+                    {oogItems.length === 0 ? (
+                      <div className="px-5 py-6 text-center text-xs text-slate-400">
+                        아직 목록에 추가된 장비가 없습니다. 위에서 제원을 입력 후 &quot;장비 목록에 추가&quot;를 누르거나 바로 저장하시면 현재 입력 값이 저장됩니다.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                              <th className="border-r border-slate-200 px-3 py-2">#</th>
+                              <th className="border-r border-slate-200 px-3 py-2">장비 타입</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
+                              <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">중량(t)</th>
+                              <th className="border-r border-slate-200 px-3 py-2">판정</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">Base TEU</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">Kill TEU</th>
+                              <th className="border-r border-slate-200 px-3 py-2 text-right">Total TEU</th>
+                              <th className="px-3 py-2 text-center">수정 / 삭제</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {oogItems.map((item, idx) => (
+                              <tr
+                                key={item.id ?? idx}
+                                className={`border-b border-slate-200 ${
+                                  editingOogId === item.id ? 'bg-sky-50/70' : 'bg-white'
+                                }`}
+                              >
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900">
+                                  {item.equipmentType}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {item.quantity}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                                  {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {item.weightTon}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-bold text-slate-800">
+                                  {formatClassificationLabel(
+                                    specs[item.equipmentType]?.sizeGroup ?? 40,
+                                    item.classification
+                                  )}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                  {item.baseTeu}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
+                                  +{item.killTeu}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-sky-700">
+                                  {item.totalTeu}
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditOogItem(item)}
+                                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                      <Pencil className="h-3 w-3" /> 수정
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteOogItem(item.id)}
+                                      className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    >
+                                      <Trash2 className="h-3 w-3" /> 삭제
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Submit Bar */}
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
-              >
-                <Save className="h-4 w-4" />
-                {saving
-                  ? '저장 중...'
-                  : existingBooking
-                    ? '수정 내용 저장하기'
-                    : '북킹 정보 등록하기'}
-              </button>
-            </div>
-          </form>
+              {/* Submit Bar */}
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" />
+                  {saving
+                    ? '저장 중...'
+                    : existingBooking
+                      ? '전체 변경사항 저장하기'
+                      : '북킹 정보 등록하기'}
+                </button>
+              </div>
+            </form>
+
+            {/* Bottom Table: All Saved Details for this Authenticated GPC */}
+            {existingBooking && (
+              <section className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-5 py-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      [{existingBooking.gpcNumber}] 저장된 북킹 전체 내역 (확인용)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      현재 Firebase에 저장되어 MSC KOREA에 공유된 최신 데이터입니다.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-medium tabular-nums text-slate-500">
+                    최종 저장: {new Date(existingBooking.updatedAt).toLocaleString('ko-KR')}
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-700">
+                        <th className="border-r border-slate-300 px-3 py-2">GPC No.</th>
+                        <th className="border-r border-slate-300 px-3 py-2">포워더</th>
+                        <th className="border-r border-slate-300 px-3 py-2">BKG No.</th>
+                        <th className="border-r border-slate-300 px-3 py-2">서비스</th>
+                        <th className="border-r border-slate-300 px-3 py-2">선명</th>
+                        <th className="border-r border-slate-300 px-3 py-2">ETD</th>
+                        <th className="border-r border-slate-300 px-3 py-2">구분</th>
+                        <th className="border-r border-slate-300 px-3 py-2">장비 / FR</th>
+                        <th className="border-r border-slate-300 px-3 py-2 text-right">수량</th>
+                        <th className="border-r border-slate-300 px-3 py-2">제원 (cm)</th>
+                        <th className="border-r border-slate-300 px-3 py-2 text-right">중량(t)</th>
+                        <th className="border-r border-slate-300 px-3 py-2">판정</th>
+                        <th className="border-r border-slate-300 px-3 py-2 text-right">Kill TEU</th>
+                        <th className="px-3 py-2 text-right">Total TEU</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {existingBooking.cargoType === 'OOG' && savedOogRows.length > 0 ? (
+                        savedOogRows.map((item, i) => (
+                          <tr
+                            key={item.id ?? i}
+                            className="border-b border-slate-200 bg-white hover:bg-slate-50"
+                          >
+                            <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-900">
+                              {existingBooking.gpcNumber}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2">
+                              {existingBooking.forwarderName}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 font-mono">
+                              {existingBooking.bookingNumber || '-'}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                              {existingBooking.service}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2">
+                              {existingBooking.vesselName}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                              {existingBooking.sailingDate || '-'}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 font-semibold text-sky-700">
+                              OOG
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                              {item.equipmentType}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                              {item.quantity}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                              {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                              {item.weightTon}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 font-bold">
+                              {formatClassificationLabel(
+                                specs[item.equipmentType]?.sizeGroup ?? 40,
+                                item.classification
+                              )}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
+                              +{item.killTeu}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold tabular-nums text-sky-700">
+                              {item.totalTeu}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr className="border-b border-slate-200 bg-white">
+                          <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-900">
+                            {existingBooking.gpcNumber}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2">
+                            {existingBooking.forwarderName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-mono">
+                            {existingBooking.bookingNumber || '-'}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                            {existingBooking.service}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2">
+                            {existingBooking.vesselName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                            {existingBooking.sailingDate || '-'}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-semibold text-amber-700">
+                            BBK
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2">
+                            FR {existingBooking.bbk?.frCount ?? 0}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                            {existingBooking.bbk?.frCount ?? 0}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2">
+                            {existingBooking.bbk?.cargoDimensions || '-'}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                            {existingBooking.bbk?.weightTon ?? 0}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-bold">BBK</td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
+                            +{existingBooking.bbk?.slotKill ?? 0}
+                          </td>
+                          <td className="px-3 py-2 text-right font-bold tabular-nums text-sky-700">
+                            {existingBooking.bbk?.slotKill ?? 0}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </main>
 
