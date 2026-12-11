@@ -1,0 +1,261 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getDatabase,
+  ref,
+  onValue,
+  set,
+  update,
+  remove,
+  get,
+  type Unsubscribe,
+} from 'firebase/database';
+import type {
+  BookingRecord,
+  EquipmentSpecsMap,
+  HistoryEntry,
+} from './types';
+import { DEFAULT_EQUIPMENT_SPECS, diffBookingRecords } from './utils/oogCalculator';
+
+const firebaseConfig = {
+  databaseURL: 'https://msc-oog-e48d3-default-rtdb.firebaseio.com',
+};
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const db = getDatabase(app);
+
+export function normalizeGpcNumber(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+}
+
+function normalizeBookingRecord(raw: unknown): BookingRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Partial<BookingRecord>;
+  if (!data.gpcNumber) return null;
+  return {
+    gpcNumber: data.gpcNumber,
+    cargoType: data.cargoType ?? 'OOG',
+    forwarderName: data.forwarderName ?? '',
+    vesselName: data.vesselName ?? '',
+    sailingDate: data.sailingDate ?? '',
+    service: data.service ?? '',
+    bookingNumber: data.bookingNumber ?? '',
+    remarks: data.remarks ?? '',
+    bbk: data.bbk,
+    oog: data.oog,
+    createdAt: data.createdAt ?? new Date().toISOString(),
+    updatedAt: data.updatedAt ?? new Date().toISOString(),
+    lastUpdatedBy: data.lastUpdatedBy ?? 'SHIPPER',
+    hasUnreviewedChanges: Boolean(data.hasUnreviewedChanges),
+    changedFields: Array.isArray(data.changedFields) ? data.changedFields : [],
+    history: Array.isArray(data.history)
+      ? data.history
+      : data.history && typeof data.history === 'object'
+        ? Object.values(data.history)
+        : [],
+  };
+}
+
+/**
+ * Shipper Portal: Subscribe ONLY to a single GPC booking record.
+ * Ensures shippers cannot view other shippers' bookings.
+ */
+export function subscribeBookingByGpc(
+  gpcNumber: string,
+  onData: (booking: BookingRecord | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  const bookingRef = ref(db, `bookings/${cleanGpc}`);
+  return onValue(
+    bookingRef,
+    (snapshot) => {
+      onData(snapshot.exists() ? normalizeBookingRecord(snapshot.val()) : null);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/**
+ * Carrier Portal: Subscribe to all bookings in real time.
+ */
+export function subscribeAllBookings(
+  onData: (bookings: BookingRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const bookingsRef = ref(db, 'bookings');
+  return onValue(
+    bookingsRef,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData([]);
+        return;
+      }
+      const rawMap = snapshot.val() as Record<string, unknown>;
+      const list: BookingRecord[] = [];
+      for (const val of Object.values(rawMap)) {
+        const normalized = normalizeBookingRecord(val);
+        if (normalized) list.push(normalized);
+      }
+      list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onData(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/**
+ * Save or update a booking, automatically recording field-level diffs and history.
+ */
+export async function saveBooking(
+  incoming: Omit<
+    BookingRecord,
+    'createdAt' | 'updatedAt' | 'hasUnreviewedChanges' | 'changedFields' | 'history'
+  >,
+  actor: 'SHIPPER' | 'CARRIER' = 'SHIPPER'
+): Promise<BookingRecord> {
+  const cleanGpc = normalizeGpcNumber(incoming.gpcNumber);
+  const bookingRef = ref(db, `bookings/${cleanGpc}`);
+  const existingSnap = await get(bookingRef);
+  const now = new Date().toISOString();
+
+  if (!existingSnap.exists()) {
+    const initialHistory: HistoryEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: now,
+      actor,
+      action: 'CREATED',
+      changes: [
+        {
+          field: 'gpcNumber',
+          label: '신규 등록 (Created)',
+          oldValue: '-',
+          newValue: `${incoming.cargoType} / ${incoming.forwarderName || cleanGpc}`,
+        },
+      ],
+    };
+
+    const newRecord: BookingRecord = {
+      ...incoming,
+      gpcNumber: cleanGpc,
+      createdAt: now,
+      updatedAt: now,
+      lastUpdatedBy: actor,
+      hasUnreviewedChanges: actor === 'SHIPPER',
+      changedFields: actor === 'SHIPPER' ? ['NEW_BOOKING'] : [],
+      history: [initialHistory],
+    };
+
+    await set(bookingRef, sanitizeForFirebase(newRecord));
+    return newRecord;
+  }
+
+  const prev = normalizeBookingRecord(existingSnap.val())!;
+  const candidate: BookingRecord = {
+    ...prev,
+    ...incoming,
+    gpcNumber: cleanGpc,
+    updatedAt: now,
+    lastUpdatedBy: actor,
+  };
+
+  const { changedFields, changes } = diffBookingRecords(prev, candidate);
+
+  if (changes.length === 0) {
+    return prev;
+  }
+
+  const newEntry: HistoryEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: now,
+    actor,
+    action: 'UPDATED',
+    changes,
+  };
+
+  const mergedChangedFields =
+    actor === 'SHIPPER'
+      ? Array.from(new Set([...(prev.changedFields || []), ...changedFields]))
+      : [];
+
+  const updatedRecord: BookingRecord = {
+    ...candidate,
+    hasUnreviewedChanges: actor === 'SHIPPER' ? true : prev.hasUnreviewedChanges,
+    changedFields: mergedChangedFields,
+    history: [newEntry, ...(prev.history || [])],
+  };
+
+  await set(bookingRef, sanitizeForFirebase(updatedRecord));
+  return updatedRecord;
+}
+
+/**
+ * Carrier Portal: Acknowledge / clear red change highlights after Trade/CS review.
+ */
+export async function acknowledgeBookingChanges(gpcNumber: string): Promise<void> {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  const bookingRef = ref(db, `bookings/${cleanGpc}`);
+  const snap = await get(bookingRef);
+  if (!snap.exists()) return;
+  const prev = normalizeBookingRecord(snap.val())!;
+  const now = new Date().toISOString();
+
+  const ackEntry: HistoryEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: now,
+    actor: 'CARRIER',
+    action: 'ACKNOWLEDGED',
+    changes: [
+      {
+        field: 'status',
+        label: '선사 확인 완료 (Reviewed)',
+        oldValue: '미확인 변경',
+        newValue: '확인 완료',
+      },
+    ],
+  };
+
+  await update(bookingRef, {
+    hasUnreviewedChanges: false,
+    changedFields: [],
+    history: [ackEntry, ...(prev.history || [])],
+  });
+}
+
+export async function deleteBooking(gpcNumber: string): Promise<void> {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  await remove(ref(db, `bookings/${cleanGpc}`));
+}
+
+/**
+ * Subscribe to Equipment Base Dimensions configured in Carrier Portal.
+ */
+export function subscribeEquipmentSpecs(
+  onData: (specs: EquipmentSpecsMap) => void
+): Unsubscribe {
+  const specsRef = ref(db, 'settings/equipmentSpecs');
+  return onValue(specsRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      onData(DEFAULT_EQUIPMENT_SPECS);
+      return;
+    }
+    const raw = snapshot.val() as Partial<EquipmentSpecsMap>;
+    onData({
+      '20FR/20HF': { ...DEFAULT_EQUIPMENT_SPECS['20FR/20HF'], ...raw['20FR/20HF'] },
+      '40FR/40HF': { ...DEFAULT_EQUIPMENT_SPECS['40FR/40HF'], ...raw['40FR/40HF'] },
+      '20OT': { ...DEFAULT_EQUIPMENT_SPECS['20OT'], ...raw['20OT'] },
+      '40OT': { ...DEFAULT_EQUIPMENT_SPECS['40OT'], ...raw['40OT'] },
+    });
+  });
+}
+
+export async function saveEquipmentSpecs(specs: EquipmentSpecsMap): Promise<void> {
+  await set(ref(db, 'settings/equipmentSpecs'), sanitizeForFirebase(specs));
+}
+
+function sanitizeForFirebase<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
