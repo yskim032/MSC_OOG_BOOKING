@@ -867,33 +867,49 @@ export const CarrierPortal: React.FC = () => {
     return renderedRows;
   };
 
-  const renderColGroup = (showVesselCols: boolean) => (
-    <colgroup>
-      <col style={{ width: '125px' }} />
-      {showVesselCols && (
-        <>
-          <col style={{ width: '100px' }} />
-          <col style={{ width: '160px' }} />
-          <col style={{ width: '105px' }} />
-        </>
-      )}
-      <col style={{ width: '115px' }} />
-      <col style={{ width: '125px' }} />
-      <col style={{ width: '115px' }} />
-      <col style={{ width: '60px' }} />
-      <col style={{ width: '85px' }} />
-      <col style={{ width: '52px' }} />
-      <col style={{ width: '230px' }} />
-      <col style={{ width: '68px' }} />
-      <col style={{ width: '65px' }} />
-      <col style={{ width: '52px' }} />
-      <col style={{ width: '58px' }} />
-      <col style={{ width: '62px' }} />
-      <col style={{ width: '165px' }} />
-      <col style={{ width: '105px' }} />
-      <col style={{ width: '165px' }} />
-    </colgroup>
-  );
+  const renderColGroup = (showVesselCols: boolean) =>
+    showVesselCols ? (
+      <colgroup>
+        <col style={{ width: '6.5%' }} />
+        <col style={{ width: '5%' }} />
+        <col style={{ width: '8%' }} />
+        <col style={{ width: '6%' }} />
+        <col style={{ width: '5.5%' }} />
+        <col style={{ width: '6%' }} />
+        <col style={{ width: '5.5%' }} />
+        <col style={{ width: '3%' }} />
+        <col style={{ width: '4%' }} />
+        <col style={{ width: '2.5%' }} />
+        <col style={{ width: '11%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '3%' }} />
+        <col style={{ width: '3%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '7.5%' }} />
+        <col style={{ width: '6%' }} />
+        <col style={{ width: '7%' }} />
+      </colgroup>
+    ) : (
+      <colgroup>
+        <col style={{ width: '7.5%' }} />
+        <col style={{ width: '6.5%' }} />
+        <col style={{ width: '7%' }} />
+        <col style={{ width: '6.5%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '4.5%' }} />
+        <col style={{ width: '3%' }} />
+        <col style={{ width: '13%' }} />
+        <col style={{ width: '4%' }} />
+        <col style={{ width: '4%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '3.5%' }} />
+        <col style={{ width: '4%' }} />
+        <col style={{ width: '10.5%' }} />
+        <col style={{ width: '7%' }} />
+        <col style={{ width: '12%' }} />
+      </colgroup>
+    );
 
   const renderTableHeader = (showVesselCols: boolean) => (
     <thead>
@@ -929,7 +945,7 @@ export const CarrierPortal: React.FC = () => {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <MscLogo
             subtitle="BBK · OOG Carrier Control Tower (Trade & CS)"
             badge="선사 전용 통합 관제"
@@ -979,7 +995,7 @@ export const CarrierPortal: React.FC = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[1920px] px-4 py-6 sm:px-6">
         {activeTab === 'DASHBOARD' ? (
           <div className="space-y-5">
             {/* KPI Summary Row */}
@@ -1152,8 +1168,8 @@ export const CarrierPortal: React.FC = () => {
               </div>
             ) : viewMode === 'GROUPED' ? (
               <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1677px] table-fixed border-collapse text-left">
+                <div className="w-full overflow-x-hidden">
+                  <table className="w-full table-fixed border-collapse text-left">
                     {renderColGroup(false)}
                     {renderTableHeader(false)}
                     <tbody>
@@ -1248,8 +1264,8 @@ export const CarrierPortal: React.FC = () => {
               </div>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1977px] table-fixed border-collapse text-left">
+                <div className="w-full overflow-x-hidden">
+                  <table className="w-full table-fixed border-collapse text-left">
                     {renderColGroup(true)}
                     {renderTableHeader(true)}
                     <tbody>{filteredBookings.map(renderExcelRows)}</tbody>
