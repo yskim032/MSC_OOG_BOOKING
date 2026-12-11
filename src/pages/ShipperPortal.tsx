@@ -388,8 +388,7 @@ export const ShipperPortal: React.FC = () => {
       setBbkItems(finalBbkItems);
     }
 
-    const hasBbkData =
-      finalBbkItems.length > 0 || frCount > 0 || slotKill > 0;
+    const hasBbkData = finalBbkItems.length > 0;
 
     setSaving(true);
     setErrorMsg(null);
@@ -1107,7 +1106,7 @@ export const ShipperPortal: React.FC = () => {
                               <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
                               <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
                               <th className="border-r border-slate-200 px-3 py-2 text-right">중량(t)</th>
-                              <th className="border-r border-slate-200 px-3 py-2">판정</th>
+                              <th className="border-r border-slate-200 px-3 py-2">타입</th>
                               <th className="border-r border-slate-200 px-3 py-2 text-right">Base TEU</th>
                               <th className="border-r border-slate-200 px-3 py-2 text-right">Kill TEU</th>
                               <th className="border-r border-slate-200 px-3 py-2 text-right">Total TEU</th>
@@ -1232,7 +1231,7 @@ export const ShipperPortal: React.FC = () => {
                         <th className="border-r border-slate-300 px-3 py-2 text-right">수량</th>
                         <th className="border-r border-slate-300 px-3 py-2">제원 (cm)</th>
                         <th className="border-r border-slate-300 px-3 py-2 text-right">중량(t)</th>
-                        <th className="border-r border-slate-300 px-3 py-2">판정</th>
+                        <th className="border-r border-slate-300 px-3 py-2">타입</th>
                         <th className="border-r border-slate-300 px-3 py-2 text-right">Kill TEU</th>
                         <th className="border-r border-slate-300 px-3 py-2 text-right">Total TEU</th>
                         <th className="px-3 py-2">비고 (Remarks)</th>
@@ -1243,7 +1242,7 @@ export const ShipperPortal: React.FC = () => {
                         const isCurrent = rec.gpcNumber === activeGpc;
                         const recOogRows = getOogItems(rec);
                         const recBbkRows = getBbkItems(rec);
-                        const hasBbkHeader = Boolean(rec.bbk && (recBbkRows.length > 0 || rec.bbk.frCount > 0 || rec.bbk.slotKill > 0));
+                        const hasBbkHeader = Boolean(rec.bbk && recBbkRows.length > 0);
                         const rowBg = isCurrent
                           ? 'bg-sky-50/60'
                           : 'bg-white hover:bg-slate-50';

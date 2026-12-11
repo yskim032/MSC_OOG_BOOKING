@@ -152,7 +152,7 @@ export const CarrierPortal: React.FC = () => {
       const sum = summarizeOogItems(getOogItems(b));
       baseTeu += sum.baseTeu;
       killTeu += sum.killTeu;
-      if (b.bbk) {
+      if (b.bbk && getBbkItems(b).length > 0) {
         killTeu += b.bbk.slotKill || 0;
       }
     });
@@ -193,7 +193,7 @@ export const CarrierPortal: React.FC = () => {
       grp.baseTeu += sum.baseTeu;
       grp.killTeu += sum.killTeu;
       grp.totalTeu += sum.totalTeu;
-      if (b.bbk) {
+      if (b.bbk && getBbkItems(b).length > 0) {
         grp.killTeu += b.bbk.slotKill || 0;
         grp.totalTeu += b.bbk.slotKill || 0;
       }
@@ -330,7 +330,7 @@ export const CarrierPortal: React.FC = () => {
     filteredBookings.forEach((b) => {
       const items = getOogItems(b);
       const bbkItems = getBbkItems(b);
-      const hasBbk = Boolean(b.bbk && (bbkItems.length > 0 || b.bbk.frCount > 0 || b.bbk.slotKill > 0));
+      const hasBbk = Boolean(b.bbk && bbkItems.length > 0);
 
       items.forEach((item) => {
         rows.push(
@@ -433,22 +433,8 @@ export const CarrierPortal: React.FC = () => {
 
     const oogList = getOogItems(b);
     const bbkList = getBbkItems(b);
-    const hasBbk = Boolean(b.bbk && (bbkList.length > 0 || b.bbk.frCount > 0 || b.bbk.slotKill > 0));
-    const bbkDisplayList = hasBbk
-      ? bbkList.length > 0
-        ? bbkList
-        : [
-            {
-              id: 'bbk-empty',
-              description: '-',
-              lengthCm: 0,
-              widthCm: 0,
-              heightCm: 0,
-              weightTon: 0,
-              quantity: 1,
-            },
-          ]
-      : [];
+    const hasBbk = Boolean(b.bbk && bbkList.length > 0);
+    const bbkDisplayList = hasBbk ? bbkList : [];
 
     const rowCount = Math.max(1, oogList.length + bbkDisplayList.length);
 
@@ -904,7 +890,7 @@ export const CarrierPortal: React.FC = () => {
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">수량</th>
         <th className="border-r border-slate-300 px-2.5 py-2">L×W×H (cm)</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">중량(t)</th>
-        <th className="border-r border-slate-300 px-2.5 py-2">판정</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">타입</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Base</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Kill</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Total</th>
