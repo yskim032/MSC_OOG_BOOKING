@@ -14,6 +14,7 @@ import {
   normalizeGpcNumber,
   saveBooking,
   subscribeBookingByGpc,
+  subscribeBookingsByForwarder,
   subscribeEquipmentSpecs,
   subscribeServices,
 } from '../firebase';
@@ -64,7 +65,8 @@ export const ShipperPortal: React.FC = () => {
   // Multi-OOG state
   const [oogItems, setOogItems] = useState<OogDetails[]>([]);
   const [editingOogId, setEditingOogId] = useState<string | null>(null);
-  const [equipmentType, setEquipmentType] = useState<EquipmentType>('40FR/40HF');
+  const [equipmentType, setEquipmentType] = useState<EquipmentType>('40FR');
+  const [forwarderBookings, setForwarderBookings] = useState<BookingRecord[]>([]);
   const [quantity, setQuantity] = useState<number>(1);
   const [lengthCm, setLengthCm] = useState<number>(600);
   const [widthCm, setWidthCm] = useState<number>(250);
@@ -156,6 +158,18 @@ export const ShipperPortal: React.FC = () => {
     );
     return () => unsub();
   }, [activeGpc]);
+
+  // Subscribe to all bookings matching the same forwarderName (across all GPCs)
+  useEffect(() => {
+    if (!activeGpc || !forwarderName.trim()) {
+      setForwarderBookings([]);
+      return;
+    }
+    const unsub = subscribeBookingsByForwarder(forwarderName, (list) => {
+      setForwarderBookings(list);
+    });
+    return () => unsub();
+  }, [activeGpc, forwarderName]);
 
   const oogPreview = useMemo(() => {
     return calculateOogMetrics(
@@ -296,7 +310,10 @@ export const ShipperPortal: React.FC = () => {
     }
   };
 
-  const savedOogRows = existingBooking ? getOogItems(existingBooking) : [];
+  const bottomBookings = useMemo(() => {
+    if (forwarderBookings.length > 0) return forwarderBookings;
+    return existingBooking ? [existingBooking] : [];
+  }, [forwarderBookings, existingBooking]);
 
   return (
     <div className="min-h-screen bg-maritime-grid text-slate-900">
@@ -304,8 +321,8 @@ export const ShipperPortal: React.FC = () => {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <MscLogo
-            subtitle="BBK · OOG Shipper Booking Portal"
-            badge="화주 전용 포털"
+            subtitle="BBK · OOG Customer Booking Portal"
+            badge="고객사 전용 포털"
           />
 
           <div className="flex items-center gap-4">
@@ -881,21 +898,20 @@ export const ShipperPortal: React.FC = () => {
               </div>
             </form>
 
-            {/* Bottom Table: All Saved Details for this Authenticated GPC */}
-            {existingBooking && (
+            {/* Bottom Table: All Saved Bookings for this Forwarder across all GPCs */}
+            {bottomBookings.length > 0 && (
               <section className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-5 py-3">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      [{existingBooking.gpcNumber}] 저장된 북킹 전체 내역 (확인용)
+                      {forwarderName.trim()
+                        ? `[${forwarderName.trim()}] 전체 북킹 저장 내역 (${bottomBookings.length}건)`
+                        : `[${existingBooking?.gpcNumber}] 저장된 북킹 내역`}
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      현재 Firebase에 저장되어 MSC KOREA에 공유된 최신 데이터입니다.
+                      동일한 포워더명으로 등록된 모든 GPC 건이 함께 표시됩니다. GPC 번호를 클릭하면 해당 건을 바로 수정할 수 있습니다.
                     </p>
                   </div>
-                  <span className="text-[11px] font-medium tabular-nums text-slate-500">
-                    최종 저장: {new Date(existingBooking.updatedAt).toLocaleString('ko-KR')}
-                  </span>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -915,107 +931,153 @@ export const ShipperPortal: React.FC = () => {
                         <th className="border-r border-slate-300 px-3 py-2 text-right">중량(t)</th>
                         <th className="border-r border-slate-300 px-3 py-2">판정</th>
                         <th className="border-r border-slate-300 px-3 py-2 text-right">Kill TEU</th>
-                        <th className="px-3 py-2 text-right">Total TEU</th>
+                        <th className="border-r border-slate-300 px-3 py-2 text-right">Total TEU</th>
+                        <th className="px-3 py-2">비고 (Remarks)</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {existingBooking.cargoType === 'OOG' && savedOogRows.length > 0 ? (
-                        savedOogRows.map((item, i) => (
+                      {bottomBookings.map((rec) => {
+                        const isCurrent = rec.gpcNumber === activeGpc;
+                        const recOogRows = rec.cargoType === 'OOG' ? getOogItems(rec) : [];
+                        const rowBg = isCurrent
+                          ? 'bg-sky-50/60'
+                          : 'bg-white hover:bg-slate-50';
+
+                        if (rec.cargoType === 'OOG' && recOogRows.length > 0) {
+                          return recOogRows.map((item, i) => (
+                            <tr
+                              key={`${rec.gpcNumber}-${item.id ?? i}`}
+                              className={`border-b border-slate-200 ${rowBg}`}
+                            >
+                              <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setGpcInput(rec.gpcNumber);
+                                    setActiveGpc(rec.gpcNumber);
+                                    setSaveSuccess(null);
+                                  }}
+                                  className={`hover:underline ${
+                                    isCurrent ? 'text-sky-700' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {rec.gpcNumber}
+                                </button>
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2">
+                                {rec.forwarderName}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-mono">
+                                {rec.bookingNumber || '-'}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                                {rec.service}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2">
+                                {rec.vesselName}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                                {rec.sailingDate || '-'}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-semibold text-sky-700">
+                                OOG
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-semibold">
+                                {item.equipmentType}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                {item.quantity}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
+                                {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                                {item.weightTon}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-bold">
+                                {formatClassificationLabel(
+                                  specs[item.equipmentType]?.sizeGroup ?? 40,
+                                  item.classification
+                                )}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
+                                +{item.killTeu}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-sky-700">
+                                {item.totalTeu}
+                              </td>
+                              <td className="px-3 py-2 text-slate-600">
+                                {rec.remarks || '-'}
+                              </td>
+                            </tr>
+                          ));
+                        }
+
+                        return (
                           <tr
-                            key={item.id ?? i}
-                            className="border-b border-slate-200 bg-white hover:bg-slate-50"
+                            key={rec.gpcNumber}
+                            className={`border-b border-slate-200 ${rowBg}`}
                           >
-                            <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-900">
-                              {existingBooking.gpcNumber}
+                            <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setGpcInput(rec.gpcNumber);
+                                  setActiveGpc(rec.gpcNumber);
+                                  setSaveSuccess(null);
+                                }}
+                                className={`hover:underline ${
+                                  isCurrent ? 'text-sky-700' : 'text-slate-900'
+                                }`}
+                              >
+                                {rec.gpcNumber}
+                              </button>
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2">
-                              {existingBooking.forwarderName}
+                              {rec.forwarderName}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 font-mono">
-                              {existingBooking.bookingNumber || '-'}
+                              {rec.bookingNumber || '-'}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 font-semibold">
-                              {existingBooking.service}
+                              {rec.service}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2">
-                              {existingBooking.vesselName}
+                              {rec.vesselName}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                              {existingBooking.sailingDate || '-'}
+                              {rec.sailingDate || '-'}
                             </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-semibold text-sky-700">
-                              OOG
+                            <td className="border-r border-slate-200 px-3 py-2 font-semibold text-amber-700">
+                              BBK
                             </td>
-                            <td className="border-r border-slate-200 px-3 py-2 font-semibold">
-                              {item.equipmentType}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                              {item.quantity}
-                            </td>
-                            <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                              {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                            <td className="border-r border-slate-200 px-3 py-2">
+                              FR {rec.bbk?.frCount ?? 0}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                              {item.weightTon}
+                              {rec.bbk?.frCount ?? 0}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2">
+                              {rec.bbk?.cargoDimensions || '-'}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
+                              {rec.bbk?.weightTon ?? 0}
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 font-bold">
-                              {formatClassificationLabel(
-                                specs[item.equipmentType]?.sizeGroup ?? 40,
-                                item.classification
-                              )}
+                              BBK
                             </td>
                             <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
-                              +{item.killTeu}
+                              +{rec.bbk?.slotKill ?? 0}
                             </td>
-                            <td className="px-3 py-2 text-right font-bold tabular-nums text-sky-700">
-                              {item.totalTeu}
+                            <td className="border-r border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-sky-700">
+                              {rec.bbk?.slotKill ?? 0}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {rec.remarks || '-'}
                             </td>
                           </tr>
-                        ))
-                      ) : (
-                        <tr className="border-b border-slate-200 bg-white">
-                          <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-900">
-                            {existingBooking.gpcNumber}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2">
-                            {existingBooking.forwarderName}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 font-mono">
-                            {existingBooking.bookingNumber || '-'}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 font-semibold">
-                            {existingBooking.service}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2">
-                            {existingBooking.vesselName}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                            {existingBooking.sailingDate || '-'}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 font-semibold text-amber-700">
-                            BBK
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2">
-                            FR {existingBooking.bbk?.frCount ?? 0}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                            {existingBooking.bbk?.frCount ?? 0}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2">
-                            {existingBooking.bbk?.cargoDimensions || '-'}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
-                            {existingBooking.bbk?.weightTon ?? 0}
-                          </td>
-                          <td className="border-r border-slate-200 px-3 py-2 font-bold">BBK</td>
-                          <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
-                            +{existingBooking.bbk?.slotKill ?? 0}
-                          </td>
-                          <td className="px-3 py-2 text-right font-bold tabular-nums text-sky-700">
-                            {existingBooking.bbk?.slotKill ?? 0}
-                          </td>
-                        </tr>
-                      )}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

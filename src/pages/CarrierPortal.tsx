@@ -324,6 +324,7 @@ export const CarrierPortal: React.FC = () => {
       'BaseTEU',
       'KillTEU',
       'TotalTEU',
+      'Remarks',
       'UnreviewedChanges',
       'UpdatedAt',
     ];
@@ -352,6 +353,7 @@ export const CarrierPortal: React.FC = () => {
               item.baseTeu,
               item.killTeu,
               item.totalTeu,
+              b.remarks ?? '',
               b.hasUnreviewedChanges ? 'CHANGED' : 'OK',
               b.updatedAt,
             ]
@@ -377,6 +379,7 @@ export const CarrierPortal: React.FC = () => {
             0,
             b.bbk?.slotKill ?? 0,
             b.bbk?.slotKill ?? 0,
+            b.remarks ?? '',
             b.hasUnreviewedChanges ? 'CHANGED' : 'OK',
             b.updatedAt,
           ]
@@ -410,6 +413,14 @@ export const CarrierPortal: React.FC = () => {
       <>
         {isFirstRow && (
           <>
+            <td
+              rowSpan={rowCount}
+              className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle text-slate-600 ${cellRed(
+                isFieldChanged(b, 'remarks')
+              )}`}
+            >
+              {b.remarks || '-'}
+            </td>
             <td
               rowSpan={rowCount}
               className="border-r border-b border-slate-300 px-2.5 py-2 align-middle whitespace-nowrap tabular-nums text-[11px] text-slate-600"
@@ -707,6 +718,7 @@ export const CarrierPortal: React.FC = () => {
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Base</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Kill</th>
         <th className="border-r border-slate-300 px-2.5 py-2 text-right">Total</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">비고 (Remarks)</th>
         <th className="border-r border-slate-300 px-2.5 py-2">최종 수정</th>
         <th className="px-2.5 py-2 text-right">관리</th>
       </tr>

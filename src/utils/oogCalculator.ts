@@ -21,9 +21,9 @@ export const DEFAULT_SERVICES: string[] = [
 ];
 
 export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
-  '20FR/20HF': {
-    type: '20FR/20HF',
-    label: '20FR / 20HF',
+  '20FR': {
+    type: '20FR',
+    label: '20FR (20ft Flat Rack)',
     sizeGroup: 20,
     maxLengthCm: 590,
     maxWidthCm: 235,
@@ -31,9 +31,29 @@ export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
     maxWeightTon: 30,
     baseTeu: 1,
   },
-  '40FR/40HF': {
-    type: '40FR/40HF',
-    label: '40FR / 40HF',
+  '20HF': {
+    type: '20HF',
+    label: '20HF (20ft Half Height / High Flat)',
+    sizeGroup: 20,
+    maxLengthCm: 590,
+    maxWidthCm: 235,
+    maxHeightCm: 235,
+    maxWeightTon: 30,
+    baseTeu: 1,
+  },
+  '40FR': {
+    type: '40FR',
+    label: '40FR (40ft Flat Rack)',
+    sizeGroup: 40,
+    maxLengthCm: 1200,
+    maxWidthCm: 235,
+    maxHeightCm: 235,
+    maxWeightTon: 40,
+    baseTeu: 2,
+  },
+  '40HF': {
+    type: '40HF',
+    label: '40HF (40ft High Flat)',
     sizeGroup: 40,
     maxLengthCm: 1200,
     maxWidthCm: 235,
@@ -43,7 +63,7 @@ export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
   },
   '20OT': {
     type: '20OT',
-    label: '20OT (Open Top)',
+    label: '20OT (20ft Open Top)',
     sizeGroup: 20,
     maxLengthCm: 590,
     maxWidthCm: 235,
@@ -53,7 +73,7 @@ export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
   },
   '40OT': {
     type: '40OT',
-    label: '40OT (Open Top)',
+    label: '40OT (40ft Open Top)',
     sizeGroup: 40,
     maxLengthCm: 1203,
     maxWidthCm: 235,
@@ -64,11 +84,20 @@ export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
 };
 
 export const EQUIPMENT_TYPES: EquipmentType[] = [
-  '20FR/20HF',
-  '40FR/40HF',
+  '20FR',
+  '20HF',
+  '40FR',
+  '40HF',
   '20OT',
   '40OT',
 ];
+
+export function normalizeEquipmentType(raw: string): EquipmentType {
+  if (raw === '20FR/20HF') return '20FR';
+  if (raw === '40FR/40HF') return '40FR';
+  if ((EQUIPMENT_TYPES as string[]).includes(raw)) return raw as EquipmentType;
+  return '40FR';
+}
 
 const KILL_TEU_TABLE: Record<20 | 40, Record<OogClassification, number>> = {
   20: {
@@ -95,7 +124,9 @@ export function calculateOogMetrics(
   specs: EquipmentSpecsMap = DEFAULT_EQUIPMENT_SPECS,
   id?: string
 ): OogDetails {
-  const spec: EquipmentSpec = specs[equipmentType] ?? DEFAULT_EQUIPMENT_SPECS[equipmentType];
+  const normalizedType = normalizeEquipmentType(equipmentType);
+  const spec: EquipmentSpec =
+    specs[normalizedType] ?? DEFAULT_EQUIPMENT_SPECS[normalizedType];
   const safeQty = Math.max(1, Math.floor(quantity || 1));
 
   const isOH = heightCm > spec.maxHeightCm;
@@ -120,7 +151,7 @@ export function calculateOogMetrics(
 
   return {
     id: id ?? `oog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    equipmentType,
+    equipmentType: normalizedType,
     lengthCm,
     widthCm,
     heightCm,
@@ -150,9 +181,16 @@ export function formatClassificationLabel(
 }
 
 export function getOogItems(record: BookingRecord): OogDetails[] {
-  if (record.oogItems && record.oogItems.length > 0) return record.oogItems;
-  if (record.oog) return [record.oog];
-  return [];
+  const rawList =
+    record.oogItems && record.oogItems.length > 0
+      ? record.oogItems
+      : record.oog
+        ? [record.oog]
+        : [];
+  return rawList.map((item) => ({
+    ...item,
+    equipmentType: normalizeEquipmentType(item.equipmentType),
+  }));
 }
 
 export function summarizeOogItems(items: OogDetails[]): {

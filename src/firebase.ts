@@ -89,6 +89,41 @@ export function subscribeBookingByGpc(
 }
 
 /**
+ * Customer Portal: Subscribe to all bookings matching the exact forwarderName
+ * (case-insensitive, trimmed) so one customer can see all their GPC bookings.
+ */
+export function subscribeBookingsByForwarder(
+  forwarderName: string,
+  onData: (bookings: BookingRecord[]) => void
+): Unsubscribe {
+  const target = forwarderName.trim().toLowerCase();
+  if (!target) {
+    onData([]);
+    return () => {};
+  }
+  const bookingsRef = ref(db, 'bookings');
+  return onValue(bookingsRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      onData([]);
+      return;
+    }
+    const rawMap = snapshot.val() as Record<string, unknown>;
+    const list: BookingRecord[] = [];
+    for (const val of Object.values(rawMap)) {
+      const normalized = normalizeBookingRecord(val);
+      if (
+        normalized &&
+        normalized.forwarderName.trim().toLowerCase() === target
+      ) {
+        list.push(normalized);
+      }
+    }
+    list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    onData(list);
+  });
+}
+
+/**
  * Carrier Portal: Subscribe to all bookings in real time.
  */
 export function subscribeAllBookings(
@@ -249,8 +284,10 @@ export function subscribeEquipmentSpecs(
     }
     const raw = snapshot.val() as Partial<EquipmentSpecsMap>;
     onData({
-      '20FR/20HF': { ...DEFAULT_EQUIPMENT_SPECS['20FR/20HF'], ...raw['20FR/20HF'] },
-      '40FR/40HF': { ...DEFAULT_EQUIPMENT_SPECS['40FR/40HF'], ...raw['40FR/40HF'] },
+      '20FR': { ...DEFAULT_EQUIPMENT_SPECS['20FR'], ...raw['20FR'] },
+      '20HF': { ...DEFAULT_EQUIPMENT_SPECS['20HF'], ...raw['20HF'] },
+      '40FR': { ...DEFAULT_EQUIPMENT_SPECS['40FR'], ...raw['40FR'] },
+      '40HF': { ...DEFAULT_EQUIPMENT_SPECS['40HF'], ...raw['40HF'] },
       '20OT': { ...DEFAULT_EQUIPMENT_SPECS['20OT'], ...raw['20OT'] },
       '40OT': { ...DEFAULT_EQUIPMENT_SPECS['40OT'], ...raw['40OT'] },
     });

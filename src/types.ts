@@ -1,6 +1,12 @@
 export type CargoType = 'BBK' | 'OOG';
 
-export type EquipmentType = '20FR/20HF' | '40FR/40HF' | '20OT' | '40OT';
+export type EquipmentType =
+  | '20FR'
+  | '20HF'
+  | '40FR'
+  | '40HF'
+  | '20OT'
+  | '40OT';
 
 export type OogClassification = 'IG' | 'OH' | 'OW' | 'FV';
 
