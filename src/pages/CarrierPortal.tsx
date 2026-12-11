@@ -172,17 +172,17 @@ export const CarrierPortal: React.FC = () => {
   const vesselGroups = useMemo<VesselGroup[]>(() => {
     const map = new Map<string, VesselGroup>();
     for (const b of filteredBookings) {
-      const svc = b.service || '미지정 SERVICE';
-      const vsl = b.vesselName || '미지정 VESSEL';
-      const dt = b.sailingDate || 'ETD 미정';
-      const key = `${svc}__${vsl}__${dt}`;
+      const svc = (b.service || '미지정 SERVICE').trim().toUpperCase();
+      const vsl = (b.vesselName || '미지정 VESSEL').trim().toUpperCase();
+      const dt = (b.sailingDate || '').trim();
+      const key = `${svc}__${vsl}`;
 
       if (!map.has(key)) {
         map.set(key, {
           key,
           service: svc,
           vesselName: vsl,
-          sailingDate: dt,
+          sailingDate: dt || 'ETD 미정',
           bookings: [],
           baseTeu: 0,
           killTeu: 0,
@@ -191,6 +191,9 @@ export const CarrierPortal: React.FC = () => {
         });
       }
       const grp = map.get(key)!;
+      if (dt && (grp.sailingDate === 'ETD 미정' || dt < grp.sailingDate)) {
+        grp.sailingDate = dt;
+      }
       grp.bookings.push(b);
       if (b.hasUnreviewedChanges) grp.changedCount += 1;
       const sum = summarizeOogItems(getOogItems(b));
@@ -204,8 +207,13 @@ export const CarrierPortal: React.FC = () => {
     }
 
     return Array.from(map.values()).sort((a, b) => {
-      if (a.service !== b.service) return a.service.localeCompare(b.service);
-      if (a.sailingDate !== b.sailingDate) return a.sailingDate.localeCompare(b.sailingDate);
+      const svcCmp = a.service.localeCompare(b.service);
+      if (svcCmp !== 0) return svcCmp;
+      if (a.sailingDate !== b.sailingDate) {
+        if (a.sailingDate === 'ETD 미정') return 1;
+        if (b.sailingDate === 'ETD 미정') return -1;
+        return a.sailingDate.localeCompare(b.sailingDate);
+      }
       return a.vesselName.localeCompare(b.vesselName);
     });
   }, [filteredBookings]);
