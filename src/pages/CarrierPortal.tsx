@@ -136,6 +136,7 @@ export const CarrierPortal: React.FC = () => {
           b.bookingNumber,
           b.vesselName,
           b.service,
+          b.pod ?? '',
         ]
           .join(' ')
           .toLowerCase();
@@ -309,6 +310,7 @@ export const CarrierPortal: React.FC = () => {
   const handleExportCsv = () => {
     const headers = [
       'Service',
+      'POD',
       'Vessel',
       'SailingDate',
       'GPC',
@@ -337,6 +339,7 @@ export const CarrierPortal: React.FC = () => {
         rows.push(
           [
             b.service,
+            b.pod ?? '',
             b.vesselName,
             b.sailingDate,
             b.gpcNumber,
@@ -386,6 +389,7 @@ export const CarrierPortal: React.FC = () => {
           rows.push(
             [
               b.service,
+              b.pod ?? '',
               b.vesselName,
               b.sailingDate,
               b.gpcNumber,
@@ -575,6 +579,14 @@ export const CarrierPortal: React.FC = () => {
               </td>
             </>
           )}
+          <td
+            rowSpan={rowCount}
+            className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-medium whitespace-nowrap ${cellRed(
+              isFieldChanged(b, 'pod')
+            )}`}
+          >
+            {b.pod || '-'}
+          </td>
           <td
             rowSpan={rowCount}
             className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-medium whitespace-nowrap ${cellRed(
@@ -821,6 +833,7 @@ export const CarrierPortal: React.FC = () => {
             <th className="border-r border-slate-300 px-2.5 py-2">ETD</th>
           </>
         )}
+        <th className="border-r border-slate-300 px-2.5 py-2">POD</th>
         <th className="border-r border-slate-300 px-2.5 py-2">포워더</th>
         <th className="border-r border-slate-300 px-2.5 py-2">BKG No.</th>
         <th className="border-r border-slate-300 px-2.5 py-2">구분</th>

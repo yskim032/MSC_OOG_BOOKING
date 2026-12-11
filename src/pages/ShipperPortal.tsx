@@ -53,6 +53,7 @@ export const ShipperPortal: React.FC = () => {
   const [cargoType, setCargoType] = useState<CargoType>('OOG');
   const [forwarderName, setForwarderName] = useState('');
   const [service, setService] = useState('');
+  const [pod, setPod] = useState('');
   const [vesselName, setVesselName] = useState('');
   const [sailingDate, setSailingDate] = useState('');
   const [bookingNumber, setBookingNumber] = useState('');
@@ -127,6 +128,7 @@ export const ShipperPortal: React.FC = () => {
           setCargoType(record.cargoType);
           setForwarderName(record.forwarderName ?? '');
           setService(record.service ?? '');
+          setPod(record.pod ?? '');
           setVesselName(record.vesselName ?? '');
           setSailingDate(record.sailingDate ?? '');
           setBookingNumber(record.bookingNumber ?? '');
@@ -162,6 +164,7 @@ export const ShipperPortal: React.FC = () => {
         } else {
           // New GPC: keep forwarderName empty!
           setForwarderName('');
+          setPod('');
           setBookingNumber('');
           setVesselName('');
           setSailingDate('');
@@ -358,6 +361,7 @@ export const ShipperPortal: React.FC = () => {
           cargoType,
           forwarderName: forwarderName.trim(),
           service: service.trim().toUpperCase(),
+          pod: pod.trim().toUpperCase(),
           vesselName: vesselName.trim().toUpperCase(),
           sailingDate,
           bookingNumber: bookingNumber.trim().toUpperCase(),
@@ -634,6 +638,19 @@ export const ShipperPortal: React.FC = () => {
                       value={sailingDate}
                       onChange={(e) => setSailingDate(e.target.value)}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      POD (양하항)
+                    </label>
+                    <input
+                      type="text"
+                      value={pod}
+                      onChange={(e) => setPod(e.target.value.toUpperCase())}
+                      placeholder="예: ROTTERDAM / NLRTM"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 uppercase outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
                     />
                   </div>
 
@@ -1161,6 +1178,7 @@ export const ShipperPortal: React.FC = () => {
                         <th className="border-r border-slate-300 px-3 py-2">포워더</th>
                         <th className="border-r border-slate-300 px-3 py-2">BKG No.</th>
                         <th className="border-r border-slate-300 px-3 py-2">서비스</th>
+                        <th className="border-r border-slate-300 px-3 py-2">POD</th>
                         <th className="border-r border-slate-300 px-3 py-2">선명</th>
                         <th className="border-r border-slate-300 px-3 py-2">ETD</th>
                         <th className="border-r border-slate-300 px-3 py-2">구분</th>
@@ -1215,6 +1233,9 @@ export const ShipperPortal: React.FC = () => {
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 font-semibold">
                                 {rec.service}
+                              </td>
+                              <td className="border-r border-slate-200 px-3 py-2 font-medium">
+                                {rec.pod || '-'}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2">
                                 {rec.vesselName}
@@ -1304,6 +1325,9 @@ export const ShipperPortal: React.FC = () => {
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 font-semibold">
                                   {rec.service}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-medium">
+                                  {rec.pod || '-'}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2">
                                   {rec.vesselName}

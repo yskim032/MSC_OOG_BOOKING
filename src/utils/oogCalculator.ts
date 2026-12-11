@@ -270,6 +270,7 @@ export function diffBookingRecords(
   compare('cargoType', '화물 구분 (Cargo Type)', prev.cargoType, next.cargoType);
   compare('forwarderName', '포워더명 (Forwarder)', prev.forwarderName, next.forwarderName);
   compare('service', '서비스 (Service)', prev.service, next.service);
+  compare('pod', 'POD (양하항)', prev.pod ?? '', next.pod ?? '');
   compare('vesselName', '선명 (Vessel)', prev.vesselName, next.vesselName);
   compare('sailingDate', '선박 날짜 (ETD)', prev.sailingDate, next.sailingDate);
   compare('bookingNumber', '북킹 넘버 (BKG No.)', prev.bookingNumber, next.bookingNumber);

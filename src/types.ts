@@ -86,6 +86,7 @@ export interface BookingRecord {
   vesselName: string;
   sailingDate: string; // YYYY-MM-DD
   service: string;
+  pod?: string;
   bookingNumber: string;
   remarks?: string;
   bbk?: BbkDetails;

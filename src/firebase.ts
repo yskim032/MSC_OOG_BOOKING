@@ -49,6 +49,7 @@ function normalizeBookingRecord(raw: unknown): BookingRecord | null {
     vesselName: data.vesselName ?? '',
     sailingDate: data.sailingDate ?? '',
     service: data.service ?? '',
+    pod: data.pod ?? '',
     bookingNumber: data.bookingNumber ?? '',
     remarks: data.remarks ?? '',
     bbk: data.bbk,
