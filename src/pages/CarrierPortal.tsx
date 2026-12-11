@@ -74,7 +74,9 @@ export const CarrierPortal: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('GROUPED');
 
   // Filters
-  const [searchQuery, setSearchQuery] = useState('');
+  const [gpcSearch, setGpcSearch] = useState('');
+  const [vesselSearch, setVesselSearch] = useState('');
+  const [serviceSearch, setServiceSearch] = useState('');
   const [serviceFilter, setServiceFilter] = useState('ALL');
   const [cargoFilter, setCargoFilter] = useState<'ALL' | 'OOG' | 'BBK'>('ALL');
   const [onlyChanged, setOnlyChanged] = useState(false);
@@ -124,27 +126,19 @@ export const CarrierPortal: React.FC = () => {
   }, [bookings, serviceList]);
 
   const filteredBookings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const qGpc = gpcSearch.trim().toLowerCase();
+    const qVessel = vesselSearch.trim().toLowerCase();
+    const qService = serviceSearch.trim().toLowerCase();
     return bookings.filter((b) => {
       if (serviceFilter !== 'ALL' && b.service !== serviceFilter) return false;
       if (cargoFilter !== 'ALL' && b.cargoType !== cargoFilter) return false;
       if (onlyChanged && !b.hasUnreviewedChanges) return false;
-      if (q) {
-        const hay = [
-          b.gpcNumber,
-          b.forwarderName,
-          b.bookingNumber,
-          b.vesselName,
-          b.service,
-          b.pod ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (qGpc && !b.gpcNumber.toLowerCase().includes(qGpc)) return false;
+      if (qVessel && !b.vesselName.toLowerCase().includes(qVessel)) return false;
+      if (qService && !b.service.toLowerCase().includes(qService)) return false;
       return true;
     });
-  }, [bookings, searchQuery, serviceFilter, cargoFilter, onlyChanged]);
+  }, [bookings, gpcSearch, vesselSearch, serviceSearch, serviceFilter, cargoFilter, onlyChanged]);
 
   const stats = useMemo(() => {
     let changedCount = 0;
@@ -892,14 +886,15 @@ export const CarrierPortal: React.FC = () => {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setNewGpcModalOpen(true)}
+              <a
+                href="gpc-admin.html"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
               >
                 <Plus className="h-3.5 w-3.5" />
-                GPC 발급
-              </button>
+                GPC 발급 관리
+              </a>
             </div>
           </div>
         </div>
@@ -958,15 +953,37 @@ export const CarrierPortal: React.FC = () => {
 
             {/* Filter & View Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-              <div className="flex flex-1 flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div className="relative min-w-[140px]">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="GPC, 포워더, 선명, BKG 검색..."
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50/60 py-1.5 pr-3 pl-9 text-xs text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+                    value={gpcSearch}
+                    onChange={(e) => setGpcSearch(e.target.value)}
+                    placeholder="GPC 번호 검색..."
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/60 py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+                  />
+                </div>
+
+                <div className="relative min-w-[150px]">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={vesselSearch}
+                    onChange={(e) => setVesselSearch(e.target.value)}
+                    placeholder="선박명 검색..."
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/60 py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+                  />
+                </div>
+
+                <div className="relative min-w-[140px]">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={serviceSearch}
+                    onChange={(e) => setServiceSearch(e.target.value)}
+                    placeholder="서비스명 검색..."
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/60 py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
                   />
                 </div>
 

@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         carrier: resolve(__dirname, 'carrier.html'),
+        gpcAdmin: resolve(__dirname, 'gpc-admin.html'),
       },
     },
   },

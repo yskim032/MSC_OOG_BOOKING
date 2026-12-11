@@ -101,3 +101,15 @@ export interface BookingRecord {
   changedFields: string[];
   history: HistoryEntry[];
 }
+
+export interface IssuedGpc {
+  gpcNumber: string;
+  forwarderName?: string;
+  service?: string;
+  vesselName?: string;
+  sailingDate?: string;
+  pod?: string;
+  memo?: string;
+  issuedAt: string;
+  updatedAt: string;
+}

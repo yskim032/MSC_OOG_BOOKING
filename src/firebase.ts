@@ -13,6 +13,7 @@ import type {
   BookingRecord,
   EquipmentSpecsMap,
   HistoryEntry,
+  IssuedGpc,
 } from './types';
 import {
   DEFAULT_EQUIPMENT_SPECS,
@@ -323,6 +324,73 @@ export async function saveServices(services: string[]): Promise<void> {
     new Set(services.map((s) => s.trim().toUpperCase()).filter(Boolean))
   );
   await set(ref(db, 'settings/services'), cleaned);
+}
+
+/**
+ * Subscribe to all issued GPC numbers (sorted newest first).
+ */
+export function subscribeIssuedGpcs(onData: (list: IssuedGpc[]) => void): Unsubscribe {
+  const gpcRef = ref(db, 'issuedGpcs');
+  return onValue(gpcRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      onData([]);
+      return;
+    }
+    const rawMap = snapshot.val() as Record<string, IssuedGpc>;
+    const list = Object.values(rawMap).filter((item) => Boolean(item?.gpcNumber));
+    list.sort((a, b) => (b.issuedAt || '').localeCompare(a.issuedAt || ''));
+    onData(list);
+  });
+}
+
+/**
+ * Check if a GPC number has been officially issued by MSC KOREA.
+ */
+export async function getIssuedGpc(gpcNumber: string): Promise<IssuedGpc | null> {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  if (!cleanGpc) return null;
+  const snap = await get(ref(db, `issuedGpcs/${cleanGpc}`));
+  return snap.exists() ? (snap.val() as IssuedGpc) : null;
+}
+
+/**
+ * Create or update an issued GPC record.
+ */
+export async function saveIssuedGpc(
+  data: Omit<IssuedGpc, 'issuedAt' | 'updatedAt'> & { issuedAt?: string },
+  previousGpcNumber?: string
+): Promise<IssuedGpc> {
+  const cleanGpc = normalizeGpcNumber(data.gpcNumber);
+  const now = new Date().toISOString();
+  const existing = await getIssuedGpc(cleanGpc);
+
+  if (previousGpcNumber) {
+    const prevClean = normalizeGpcNumber(previousGpcNumber);
+    if (prevClean && prevClean !== cleanGpc) {
+      await remove(ref(db, `issuedGpcs/${prevClean}`));
+    }
+  }
+
+  const record: IssuedGpc = {
+    gpcNumber: cleanGpc,
+    forwarderName: data.forwarderName?.trim() ?? '',
+    service: data.service?.trim().toUpperCase() ?? '',
+    vesselName: data.vesselName?.trim().toUpperCase() ?? '',
+    sailingDate: data.sailingDate ?? '',
+    pod: data.pod?.trim().toUpperCase() ?? '',
+    memo: data.memo?.trim() ?? '',
+    issuedAt: data.issuedAt || existing?.issuedAt || now,
+    updatedAt: now,
+  };
+
+  await set(ref(db, `issuedGpcs/${cleanGpc}`), sanitizeForFirebase(record));
+  return record;
+}
+
+export async function deleteIssuedGpc(gpcNumber: string): Promise<void> {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  if (!cleanGpc) return;
+  await remove(ref(db, `issuedGpcs/${cleanGpc}`));
 }
 
 function sanitizeForFirebase<T>(obj: T): T {

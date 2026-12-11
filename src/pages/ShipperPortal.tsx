@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  getIssuedGpc,
   normalizeGpcNumber,
   saveBooking,
   subscribeBookingByGpc,
@@ -24,6 +25,7 @@ import type {
   CargoType,
   EquipmentSpecsMap,
   EquipmentType,
+  IssuedGpc,
   OogDetails,
 } from '../types';
 import {
@@ -44,6 +46,8 @@ import { BookingHistoryModal } from '../components/BookingHistoryModal';
 export const ShipperPortal: React.FC = () => {
   const [gpcInput, setGpcInput] = useState('');
   const [activeGpc, setActiveGpc] = useState<string | null>(null);
+  const [issuedMeta, setIssuedMeta] = useState<IssuedGpc | null>(null);
+  const [checkingGpc, setCheckingGpc] = useState(false);
   const [existingBooking, setExistingBooking] = useState<BookingRecord | null>(null);
   const [loadingBooking, setLoadingBooking] = useState(false);
   const [specs, setSpecs] = useState<EquipmentSpecsMap>(DEFAULT_EQUIPMENT_SPECS);
@@ -98,7 +102,7 @@ export const ShipperPortal: React.FC = () => {
     };
   }, []);
 
-  // Support ?gpc=GPSKRB123 deep-link
+  // Support ?gpc=GPCKR123 deep-link (validated against issuedGpcs)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const gpcParam = params.get('gpc');
@@ -106,7 +110,16 @@ export const ShipperPortal: React.FC = () => {
       const clean = normalizeGpcNumber(gpcParam);
       if (clean) {
         setGpcInput(clean);
-        setActiveGpc(clean);
+        getIssuedGpc(clean).then((issued) => {
+          if (issued) {
+            setIssuedMeta(issued);
+            setActiveGpc(clean);
+          } else {
+            setErrorMsg(
+              `[${clean}] 등록되지 않은 GPC 넘버입니다. MSC KOREA에서 발급받은 유효한 GPC 넘버를 입력해 주세요.`
+            );
+          }
+        });
       }
     }
   }, []);
@@ -162,12 +175,13 @@ export const ShipperPortal: React.FC = () => {
             setOogWeightTon(first.weightTon);
           }
         } else {
-          // New GPC: keep forwarderName empty!
-          setForwarderName('');
-          setPod('');
+          // New GPC: keep forwarderName empty unless pre-specified on issuance
+          setForwarderName(issuedMeta?.forwarderName ?? '');
+          setService(issuedMeta?.service ?? '');
+          setPod(issuedMeta?.pod ?? '');
+          setVesselName(issuedMeta?.vesselName ?? '');
+          setSailingDate(issuedMeta?.sailingDate ?? '');
           setBookingNumber('');
-          setVesselName('');
-          setSailingDate('');
           setRemarks('');
           setOogItems([]);
           setEditingOogId(null);
@@ -215,16 +229,31 @@ export const ShipperPortal: React.FC = () => {
     return serviceList;
   }, [service, serviceList]);
 
-  const handleLookup = (e: React.FormEvent) => {
+  const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = normalizeGpcNumber(gpcInput);
     if (!clean) {
       setErrorMsg('이메일로 안내받으신 GPC 넘버를 입력해 주세요. (예: GPCKR123)');
       return;
     }
+    setCheckingGpc(true);
     setErrorMsg(null);
     setSaveSuccess(null);
-    setActiveGpc(clean);
+    try {
+      const issued = await getIssuedGpc(clean);
+      if (!issued) {
+        setErrorMsg(
+          `[${clean}] 등록되지 않은 GPC 넘버입니다. MSC KOREA에서 발급받은 유효한 GPC 넘버만 접속할 수 있습니다.`
+        );
+        return;
+      }
+      setIssuedMeta(issued);
+      setActiveGpc(clean);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'GPC 확인 중 오류가 발생했습니다.');
+    } finally {
+      setCheckingGpc(false);
+    }
   };
 
   const handleResetGpc = () => {
@@ -474,10 +503,11 @@ export const ShipperPortal: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.99]"
+                  disabled={checkingGpc}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
                 >
                   <Search className="h-4 w-4" />
-                  북킹 포털 접속하기
+                  {checkingGpc ? 'GPC 확인 중...' : '북킹 포털 접속하기'}
                 </button>
               </form>
 
@@ -1060,6 +1090,7 @@ export const ShipperPortal: React.FC = () => {
                           <thead>
                             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
                               <th className="border-r border-slate-200 px-3 py-2">#</th>
+                              <th className="border-r border-slate-200 px-3 py-2">POD</th>
                               <th className="border-r border-slate-200 px-3 py-2">장비 타입</th>
                               <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
                               <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
@@ -1081,6 +1112,9 @@ export const ShipperPortal: React.FC = () => {
                               >
                                 <td className="border-r border-slate-200 px-3 py-2 tabular-nums text-slate-500">
                                   {idx + 1}
+                                </td>
+                                <td className="border-r border-slate-200 px-3 py-2 font-medium text-slate-700">
+                                  {pod || '-'}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900">
                                   {item.equipmentType}
