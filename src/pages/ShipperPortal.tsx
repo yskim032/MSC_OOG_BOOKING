@@ -16,6 +16,7 @@ import {
   saveBooking,
   subscribeBookingByGpc,
   subscribeBookingsByForwarder,
+  subscribeCustomerNotices,
   subscribeEquipmentSpecs,
   subscribeServices,
 } from '../firebase';
@@ -23,6 +24,7 @@ import type {
   BbkCargoItem,
   BookingRecord,
   CargoType,
+  CustomerNotice,
   EquipmentSpecsMap,
   EquipmentType,
   IssuedGpc,
@@ -43,6 +45,7 @@ import { MscLogo } from '../components/MscLogo';
 import { HeaderContacts } from '../components/HeaderContacts';
 import { OogVisualizer } from '../components/OogVisualizer';
 import { BookingHistoryModal } from '../components/BookingHistoryModal';
+import { NoticeMarquee } from '../components/NoticeMarquee';
 
 export const ShipperPortal: React.FC = () => {
   const [gpcInput, setGpcInput] = useState('');
@@ -53,6 +56,7 @@ export const ShipperPortal: React.FC = () => {
   const [loadingBooking, setLoadingBooking] = useState(false);
   const [specs, setSpecs] = useState<EquipmentSpecsMap>(DEFAULT_EQUIPMENT_SPECS);
   const [serviceList, setServiceList] = useState<string[]>(DEFAULT_SERVICES);
+  const [customerNotices, setCustomerNotices] = useState<CustomerNotice[]>([]);
 
   // Common form state (forwarderName starts completely empty!)
   const [cargoType, setCargoType] = useState<CargoType>('OOG');
@@ -93,13 +97,17 @@ export const ShipperPortal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Subscribe to Carrier Equipment Base Specs & Services from Firebase
+  // Subscribe to Carrier Equipment Base Specs, Services & Customer Notices from Firebase
   useEffect(() => {
     const unsubSpecs = subscribeEquipmentSpecs((nextSpecs) => setSpecs(nextSpecs));
     const unsubSvcs = subscribeServices((nextSvcs) => setServiceList(nextSvcs));
+    const unsubNotices = subscribeCustomerNotices((nextNotices) =>
+      setCustomerNotices(nextNotices)
+    );
     return () => {
       unsubSpecs();
       unsubSvcs();
+      unsubNotices();
     };
   }, []);
 
@@ -478,6 +486,8 @@ export const ShipperPortal: React.FC = () => {
           </div>
         </div>
       </header>
+
+      <NoticeMarquee notices={customerNotices} />
 
       <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
         {!activeGpc ? (

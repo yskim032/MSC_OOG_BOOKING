@@ -116,3 +116,9 @@ export interface IssuedGpc {
   issuedAt: string;
   updatedAt: string;
 }
+
+export interface CustomerNotice {
+  id: string;
+  message: string;
+  updatedAt: string;
+}

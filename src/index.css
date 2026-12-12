@@ -43,3 +43,39 @@
     display: none !important;
   }
 }
+
+@keyframes neon-marquee-ltr {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.neon-marquee-track {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  animation: neon-marquee-ltr var(--marquee-duration, 24s) linear infinite;
+}
+
+.neon-marquee-container:hover .neon-marquee-track {
+  animation-play-state: paused;
+}
+
+.neon-text-gold {
+  color: #fde047;
+  text-shadow:
+    0 0 6px rgba(250, 204, 21, 0.8),
+    0 0 14px rgba(245, 158, 11, 0.5);
+}
+
+.neon-badge-amber {
+  color: #fde047;
+  text-shadow:
+    0 0 6px rgba(250, 204, 21, 0.8),
+    0 0 12px rgba(245, 158, 11, 0.5);
+}

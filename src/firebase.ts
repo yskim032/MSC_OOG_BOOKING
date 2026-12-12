@@ -11,6 +11,7 @@ import {
 } from 'firebase/database';
 import type {
   BookingRecord,
+  CustomerNotice,
   EquipmentSpecsMap,
   HistoryEntry,
   IssuedGpc,
@@ -327,6 +328,47 @@ export async function saveServices(services: string[]): Promise<void> {
     new Set(services.map((s) => s.trim().toUpperCase()).filter(Boolean))
   );
   await set(ref(db, 'settings/services'), cleaned);
+}
+
+/**
+ * Subscribe to carrier customer notice messages for the shipper portal neon marquee.
+ */
+export function subscribeCustomerNotices(
+  onData: (notices: CustomerNotice[]) => void
+): Unsubscribe {
+  const noticesRef = ref(db, 'settings/customerNotices');
+  return onValue(noticesRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      onData([]);
+      return;
+    }
+    const raw = snapshot.val();
+    const list: CustomerNotice[] = Array.isArray(raw)
+      ? raw
+      : typeof raw === 'object' && raw !== null
+        ? Object.values(raw)
+        : [];
+    const cleaned = list
+      .filter((item): item is CustomerNotice => Boolean(item && typeof item.message === 'string'))
+      .map((item) => ({
+        id: String(item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+        message: item.message.trim(),
+        updatedAt: String(item.updatedAt || ''),
+      }))
+      .filter((item) => Boolean(item.message));
+    onData(cleaned);
+  });
+}
+
+export async function saveCustomerNotices(notices: CustomerNotice[]): Promise<void> {
+  const cleaned = notices
+    .map((item) => ({
+      id: item.id,
+      message: item.message.trim(),
+      updatedAt: item.updatedAt || new Date().toISOString(),
+    }))
+    .filter((item) => Boolean(item.message));
+  await set(ref(db, 'settings/customerNotices'), sanitizeForFirebase(cleaned));
 }
 
 /**

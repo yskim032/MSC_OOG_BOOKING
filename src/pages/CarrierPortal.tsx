@@ -16,20 +16,25 @@ import {
   Save,
   Plus,
   X,
+  Megaphone,
+  Pencil,
 } from 'lucide-react';
 import {
   acknowledgeBookingChanges,
   deleteBooking,
   normalizeGpcNumber,
   saveBooking,
+  saveCustomerNotices,
   saveEquipmentSpecs,
   saveServices,
   subscribeAllBookings,
+  subscribeCustomerNotices,
   subscribeEquipmentSpecs,
   subscribeServices,
 } from '../firebase';
 import type {
   BookingRecord,
+  CustomerNotice,
   EquipmentSpecsMap,
   EquipmentType,
 } from '../types';
@@ -66,6 +71,7 @@ const CLASSIFICATION_PASTEL_CELL: Record<string, string> = {
 import { MscLogo } from '../components/MscLogo';
 import { HeaderContacts } from '../components/HeaderContacts';
 import { BookingHistoryModal } from '../components/BookingHistoryModal';
+import { NoticeMarquee } from '../components/NoticeMarquee';
 
 type TabMode = 'DASHBOARD' | 'SETTINGS';
 type ViewMode = 'GROUPED' | 'FLAT';
@@ -143,6 +149,14 @@ export const CarrierPortal: React.FC = () => {
   const [savingServices, setSavingServices] = useState(false);
   const [servicesSavedMsg, setServicesSavedMsg] = useState(false);
 
+  // Customer Portal Notice Marquee management
+  const [customerNotices, setCustomerNotices] = useState<CustomerNotice[]>([]);
+  const [newNoticeInput, setNewNoticeInput] = useState('');
+  const [editingNoticeId, setEditingNoticeId] = useState<string | null>(null);
+  const [editingNoticeText, setEditingNoticeText] = useState('');
+  const [savingNotices, setSavingNotices] = useState(false);
+  const [noticesSavedMsg, setNoticesSavedMsg] = useState(false);
+
   // Quick pre-issue GPC modal
   const [newGpcModalOpen, setNewGpcModalOpen] = useState(false);
   const [newGpcNumber, setNewGpcNumber] = useState('');
@@ -164,10 +178,14 @@ export const CarrierPortal: React.FC = () => {
       setServiceList(nextSvcs);
       setDraftServices(nextSvcs);
     });
+    const unsubNotices = subscribeCustomerNotices((nextNotices) => {
+      setCustomerNotices(nextNotices);
+    });
     return () => {
       unsubBookings();
       unsubSpecs();
       unsubSvcs();
+      unsubNotices();
     };
   }, []);
 
@@ -339,6 +357,58 @@ export const CarrierPortal: React.FC = () => {
     } finally {
       setSavingServices(false);
     }
+  };
+
+  const persistCustomerNotices = async (next: CustomerNotice[]) => {
+    setSavingNotices(true);
+    setNoticesSavedMsg(false);
+    try {
+      await saveCustomerNotices(next);
+      setNoticesSavedMsg(true);
+      setTimeout(() => setNoticesSavedMsg(false), 3000);
+    } finally {
+      setSavingNotices(false);
+    }
+  };
+
+  const handleAddNotice = async () => {
+    const clean = newNoticeInput.trim();
+    if (!clean) return;
+    const nextItem: CustomerNotice = {
+      id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      message: clean,
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = [...customerNotices, nextItem];
+    setNewNoticeInput('');
+    await persistCustomerNotices(nextList);
+  };
+
+  const handleStartEditNotice = (notice: CustomerNotice) => {
+    setEditingNoticeId(notice.id);
+    setEditingNoticeText(notice.message);
+  };
+
+  const handleSaveEditNotice = async (id: string) => {
+    const clean = editingNoticeText.trim();
+    if (!clean) return;
+    const nextList = customerNotices.map((item) =>
+      item.id === id
+        ? { ...item, message: clean, updatedAt: new Date().toISOString() }
+        : item
+    );
+    setEditingNoticeId(null);
+    setEditingNoticeText('');
+    await persistCustomerNotices(nextList);
+  };
+
+  const handleDeleteNotice = async (id: string) => {
+    const nextList = customerNotices.filter((item) => item.id !== id);
+    if (editingNoticeId === id) {
+      setEditingNoticeId(null);
+      setEditingNoticeText('');
+    }
+    await persistCustomerNotices(nextList);
   };
 
   const handleSpecChange = (
@@ -1058,7 +1128,7 @@ export const CarrierPortal: React.FC = () => {
                   }`}
                 >
                   <Settings className="h-3.5 w-3.5 text-amber-600" />
-                  장비 · 서비스 설정
+                  공지 · 장비 · 서비스 설정
                 </button>
               </div>
 
@@ -1361,8 +1431,166 @@ export const CarrierPortal: React.FC = () => {
             )}
           </div>
         ) : (
-          /* Settings Tab: Equipment Base Dimensions + Service List Management */
+          /* Settings Tab: Customer Notice Marquee + Service List + Equipment Base Dimensions */
           <div className="mx-auto max-w-4xl space-y-6">
+            {/* 0. Customer Notice Marquee Management */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                    <Megaphone className="h-4 w-4 text-sky-600" />
+                    고객사 포털 상단 공지 관리 (네온 전광판)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    여기에 등록된 공지 메시지는 고객사 포털 최상단 제목 바로 아래에 왼쪽에서 오른쪽으로 네온사인처럼 실시간 표시됩니다.
+                  </p>
+                </div>
+                {noticesSavedMsg && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    공지 저장 및 실시간 반영 완료
+                  </span>
+                )}
+              </div>
+
+              {customerNotices.length > 0 && (
+                <div className="mb-4">
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                    실시간 미리보기 (마우스를 올리면 일시 정지됩니다)
+                  </div>
+                  <NoticeMarquee notices={customerNotices} className="rounded-xl" />
+                </div>
+              )}
+
+              <div className="mb-4 flex gap-2">
+                <input
+                  type="text"
+                  value={newNoticeInput}
+                  onChange={(e) => setNewNoticeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddNotice();
+                    }
+                  }}
+                  placeholder="고객사 포털에 표시할 공지 메시지를 입력하세요 (예: 금주 LION 노선 OOG 서류 마감은 목요일 17:00입니다.)"
+                  className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-sky-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddNotice}
+                  disabled={savingNotices || !newNoticeInput.trim()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  공지 추가
+                </button>
+              </div>
+
+              {customerNotices.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                  등록된 고객 공지가 없습니다. 위 입력창에서 공지를 추가하면 고객사 포털 상단에 즉시 표시됩니다.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {customerNotices.map((notice, idx) => {
+                    const isEditing = editingNoticeId === notice.id;
+                    return (
+                      <div
+                        key={notice.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
+                      >
+                        {isEditing ? (
+                          <div className="flex flex-1 items-center gap-2">
+                            <input
+                              type="text"
+                              value={editingNoticeText}
+                              onChange={(e) => setEditingNoticeText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveEditNotice(notice.id);
+                                } else if (e.key === 'Escape') {
+                                  setEditingNoticeId(null);
+                                  setEditingNoticeText('');
+                                }
+                              }}
+                              className="flex-1 rounded-lg border border-sky-400 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none ring-2 ring-sky-100"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditNotice(notice.id)}
+                              disabled={savingNotices || !editingNoticeText.trim()}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              저장
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingNoticeId(null);
+                                setEditingNoticeText('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              취소
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700">
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <span className="block text-sm font-medium text-slate-800 break-all">
+                                  {notice.message}
+                                </span>
+                                {notice.updatedAt && (
+                                  <span className="mt-0.5 block text-[11px] tabular-nums text-slate-400">
+                                    작성일:{' '}
+                                    {new Date(notice.updatedAt).toLocaleDateString('ko-KR', {
+                                      year: 'numeric',
+                                      month: '2-digit',
+                                      day: '2-digit',
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditNotice(notice)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+                                title="편집"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                편집
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteNotice(notice.id)}
+                                disabled={savingNotices}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                                title="삭제"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                삭제
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             {/* 1. Service List Management */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
