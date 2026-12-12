@@ -6,7 +6,10 @@ export type EquipmentType =
   | '40FR'
   | '40HF'
   | '20OT'
-  | '40OT';
+  | '40OT'
+  | '20DV'
+  | '40DV'
+  | '40HC';
 
 export type OogClassification = 'IG' | 'OH' | 'OW' | 'FV';
 

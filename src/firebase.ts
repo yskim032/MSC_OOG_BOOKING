@@ -292,6 +292,9 @@ export function subscribeEquipmentSpecs(
       '40HF': { ...DEFAULT_EQUIPMENT_SPECS['40HF'], ...raw['40HF'] },
       '20OT': { ...DEFAULT_EQUIPMENT_SPECS['20OT'], ...raw['20OT'] },
       '40OT': { ...DEFAULT_EQUIPMENT_SPECS['40OT'], ...raw['40OT'] },
+      '20DV': { ...DEFAULT_EQUIPMENT_SPECS['20DV'], ...raw['20DV'] },
+      '40DV': { ...DEFAULT_EQUIPMENT_SPECS['40DV'], ...raw['40DV'] },
+      '40HC': { ...DEFAULT_EQUIPMENT_SPECS['40HC'], ...raw['40HC'] },
     });
   });
 }

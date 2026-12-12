@@ -82,6 +82,36 @@ export const DEFAULT_EQUIPMENT_SPECS: EquipmentSpecsMap = {
     maxWeightTon: 28,
     baseTeu: 2,
   },
+  '20DV': {
+    type: '20DV',
+    label: '20DV (20ft Dry Van)',
+    sizeGroup: 20,
+    maxLengthCm: 590,
+    maxWidthCm: 235,
+    maxHeightCm: 239,
+    maxWeightTon: 28,
+    baseTeu: 1,
+  },
+  '40DV': {
+    type: '40DV',
+    label: '40DV (40ft Dry Van)',
+    sizeGroup: 40,
+    maxLengthCm: 1203,
+    maxWidthCm: 235,
+    maxHeightCm: 239,
+    maxWeightTon: 28,
+    baseTeu: 2,
+  },
+  '40HC': {
+    type: '40HC',
+    label: '40HC (40ft High Cube)',
+    sizeGroup: 40,
+    maxLengthCm: 1203,
+    maxWidthCm: 235,
+    maxHeightCm: 269,
+    maxWeightTon: 28,
+    baseTeu: 2,
+  },
 };
 
 export const EQUIPMENT_TYPES: EquipmentType[] = [
@@ -91,7 +121,20 @@ export const EQUIPMENT_TYPES: EquipmentType[] = [
   '40HF',
   '20OT',
   '40OT',
+  '20DV',
+  '40DV',
+  '40HC',
 ];
+
+const NO_KILL_EQUIPMENT_TYPES: ReadonlySet<EquipmentType> = new Set([
+  '20DV',
+  '40DV',
+  '40HC',
+]);
+
+export function isDryEquipmentType(equipmentType: EquipmentType | string): boolean {
+  return NO_KILL_EQUIPMENT_TYPES.has(equipmentType as EquipmentType);
+}
 
 export function normalizeEquipmentType(raw: string): EquipmentType {
   if (raw === '20FR/20HF') return '20FR';
@@ -135,17 +178,21 @@ export function calculateOogMetrics(
   const isOL = lengthCm > spec.maxLengthCm;
   const isOverWeight = weightTon > spec.maxWeightTon;
 
+  const isNoKill = NO_KILL_EQUIPMENT_TYPES.has(normalizedType);
+
   let classification: OogClassification = 'IG';
-  if (isOH && (isOW || isOL)) {
-    classification = 'FV';
-  } else if (isOH) {
-    classification = 'OH';
-  } else if (isOW || isOL) {
-    classification = 'OW';
+  if (!isNoKill) {
+    if (isOH && (isOW || isOL)) {
+      classification = 'FV';
+    } else if (isOH) {
+      classification = 'OH';
+    } else if (isOW || isOL) {
+      classification = 'OW';
+    }
   }
 
   const unitBaseTeu = spec.baseTeu;
-  const unitKillTeu = KILL_TEU_TABLE[spec.sizeGroup][classification];
+  const unitKillTeu = isNoKill ? 0 : KILL_TEU_TABLE[spec.sizeGroup][classification];
   const baseTeu = unitBaseTeu * safeQty;
   const killTeu = unitKillTeu * safeQty;
   const totalTeu = baseTeu + killTeu;

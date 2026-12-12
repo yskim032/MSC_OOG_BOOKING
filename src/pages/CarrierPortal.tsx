@@ -40,8 +40,29 @@ import {
   formatClassificationLabel,
   getBbkItems,
   getOogItems,
+  isDryEquipmentType,
   summarizeOogItems,
 } from '../utils/oogCalculator';
+
+const EQUIPMENT_PASTEL_CELL: Record<EquipmentType, string> = {
+  '20FR': 'bg-sky-100/80 text-sky-900',
+  '20HF': 'bg-cyan-100/80 text-cyan-900',
+  '40FR': 'bg-indigo-100/80 text-indigo-900',
+  '40HF': 'bg-violet-100/80 text-violet-900',
+  '20OT': 'bg-yellow-100/80 text-yellow-900',
+  '40OT': 'bg-orange-100/80 text-orange-900',
+  '20DV': 'bg-emerald-100/80 text-emerald-900',
+  '40DV': 'bg-lime-100/80 text-lime-900',
+  '40HC': 'bg-teal-100/80 text-teal-900',
+};
+
+const CLASSIFICATION_PASTEL_CELL: Record<string, string> = {
+  IG: 'bg-emerald-100/80 text-emerald-900',
+  OH: 'bg-amber-100/80 text-amber-900',
+  OW: 'bg-orange-100/80 text-orange-900',
+  FV: 'bg-rose-100/80 text-rose-900',
+  BBK: 'bg-pink-100/80 text-pink-900',
+};
 import { MscLogo } from '../components/MscLogo';
 import { HeaderContacts } from '../components/HeaderContacts';
 import { BookingHistoryModal } from '../components/BookingHistoryModal';
@@ -270,10 +291,8 @@ export const CarrierPortal: React.FC = () => {
     }
   };
 
-  const handleCopyShipperLink = (gpcNumber: string) => {
-    const baseUrl = window.location.href.replace(/carrier\.html.*$/, 'index.html');
-    const url = `${baseUrl}?gpc=${encodeURIComponent(gpcNumber)}`;
-    navigator.clipboard.writeText(url);
+  const handleCopyGpcNumber = (gpcNumber: string) => {
+    navigator.clipboard.writeText(gpcNumber);
     setCopiedGpc(gpcNumber);
     setTimeout(() => setCopiedGpc(null), 2000);
   };
@@ -391,6 +410,7 @@ export const CarrierPortal: React.FC = () => {
       const hasBbk = Boolean(b.bbk && bbkItems.length > 0);
 
       items.forEach((item) => {
+        const isDry = isDryEquipmentType(item.equipmentType);
         rows.push(
           [
             b.service,
@@ -400,15 +420,17 @@ export const CarrierPortal: React.FC = () => {
             b.gpcNumber,
             b.bookingNumber,
             b.forwarderName,
-            'OOG',
+            isDry ? 'DRY' : 'OOG',
             item.equipmentType,
             item.quantity,
-            `${item.lengthCm}x${item.widthCm}x${item.heightCm} cm`,
+            isDry ? '' : `${item.lengthCm}x${item.widthCm}x${item.heightCm} cm`,
             item.weightTon,
-            formatClassificationLabel(
-              specs[item.equipmentType]?.sizeGroup ?? 40,
-              item.classification
-            ),
+            isDry
+              ? ''
+              : formatClassificationLabel(
+                  specs[item.equipmentType]?.sizeGroup ?? 40,
+                  item.classification
+                ),
             item.baseTeu,
             item.killTeu,
             item.totalTeu,
@@ -591,14 +613,14 @@ export const CarrierPortal: React.FC = () => {
               {b.hasUnreviewedChanges && (
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
               )}
-              <span className="font-mono font-bold text-slate-900">
+              <span className="font-mono text-lg font-extrabold tracking-tight text-slate-900">
                 {b.gpcNumber}
               </span>
               <button
                 type="button"
-                onClick={() => handleCopyShipperLink(b.gpcNumber)}
+                onClick={() => handleCopyGpcNumber(b.gpcNumber)}
                 className="ml-1 text-[10px] font-medium text-sky-600 hover:underline"
-                title="고객사 링크 복사"
+                title="GPC 넘버 복사"
               >
                 {copiedGpc === b.gpcNumber ? (
                   <Check className="inline h-3 w-3" />
@@ -681,6 +703,7 @@ export const CarrierPortal: React.FC = () => {
     oogList.forEach((item, idx) => {
       const isFirst = globalRowIdx === 0;
       globalRowIdx += 1;
+      const isDry = isDryEquipmentType(item.equipmentType);
       const oogChanged = isFieldChanged(
         b,
         'oogItems',
@@ -699,13 +722,19 @@ export const CarrierPortal: React.FC = () => {
           }`}
         >
           {renderCommonHead(isFirst)}
-          <td className="border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap text-sky-700">
-            OOG
+          <td
+            className={`border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap ${
+              isDry ? 'text-emerald-700' : 'text-sky-700'
+            }`}
+          >
+            {isDry ? 'DRY' : 'OOG'}
           </td>
           <td
-            className={`border-r border-b border-slate-300 px-2.5 py-2 font-semibold whitespace-nowrap ${cellRed(
+            className={`border-r border-b border-slate-300 px-2.5 py-2 font-semibold whitespace-nowrap ${
               oogChanged
-            )}`}
+                ? cellRed(true)
+                : EQUIPMENT_PASTEL_CELL[item.equipmentType] ?? ''
+            }`}
           >
             {item.equipmentType}
           </td>
@@ -721,7 +750,7 @@ export const CarrierPortal: React.FC = () => {
               oogChanged
             )}`}
           >
-            {item.lengthCm} × {item.widthCm} × {item.heightCm}
+            {isDry ? '' : `${item.lengthCm} × ${item.widthCm} × ${item.heightCm}`}
           </td>
           <td
             className={`border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums ${cellRed(
@@ -731,14 +760,20 @@ export const CarrierPortal: React.FC = () => {
             {item.weightTon}
           </td>
           <td
-            className={`border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap ${cellRed(
+            className={`border-r border-b border-slate-300 px-2.5 py-2 font-bold whitespace-nowrap ${
               oogChanged
-            )}`}
+                ? cellRed(true)
+                : isDry
+                  ? ''
+                  : CLASSIFICATION_PASTEL_CELL[item.classification] ?? ''
+            }`}
           >
-            {formatClassificationLabel(
-              specs[item.equipmentType]?.sizeGroup ?? 40,
-              item.classification
-            )}
+            {isDry
+              ? ''
+              : formatClassificationLabel(
+                  specs[item.equipmentType]?.sizeGroup ?? 40,
+                  item.classification
+                )}
           </td>
           <td className="border-r border-b border-slate-300 px-2.5 py-2 text-right tabular-nums">
             {item.baseTeu}
@@ -787,9 +822,11 @@ export const CarrierPortal: React.FC = () => {
               </td>
               <td
                 rowSpan={bbkDisplayList.length}
-                className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-semibold whitespace-nowrap ${cellRed(
+                className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-semibold whitespace-nowrap ${
                   bbkHeaderChanged
-                )}`}
+                    ? cellRed(true)
+                    : 'bg-pink-100/80 text-pink-900'
+                }`}
               >
                 FR {b.bbk?.frCount ?? 0}
               </td>
@@ -844,7 +881,7 @@ export const CarrierPortal: React.FC = () => {
             <>
               <td
                 rowSpan={bbkDisplayList.length}
-                className="border-r border-b border-slate-300 px-2.5 py-2 align-middle font-bold whitespace-nowrap"
+                className={`border-r border-b border-slate-300 px-2.5 py-2 align-middle font-bold whitespace-nowrap ${CLASSIFICATION_PASTEL_CELL.BBK}`}
               >
                 BBK
               </td>
@@ -957,7 +994,7 @@ export const CarrierPortal: React.FC = () => {
 
   const renderTableHeader = (showVesselCols: boolean) => (
     <thead>
-      <tr className="border-b border-slate-300 bg-slate-100 text-[11px] font-bold whitespace-nowrap text-slate-700">
+      <tr className="border-b border-slate-300 bg-slate-100 text-center text-[11px] font-bold whitespace-nowrap text-slate-700">
         <th className="border-r border-slate-300 px-2.5 py-2">GPC No.</th>
         {showVesselCols && (
           <>
@@ -971,16 +1008,16 @@ export const CarrierPortal: React.FC = () => {
         <th className="border-r border-slate-300 px-2.5 py-2">BKG No.</th>
         <th className="border-r border-slate-300 px-2.5 py-2">구분</th>
         <th className="border-r border-slate-300 px-2.5 py-2">장비 / FR</th>
-        <th className="border-r border-slate-300 px-2.5 py-2 text-right">수량</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">수량</th>
         <th className="border-r border-slate-300 px-2.5 py-2">L×W×H (cm)</th>
-        <th className="border-r border-slate-300 px-2.5 py-2 text-right">중량(t)</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">중량(t)</th>
         <th className="border-r border-slate-300 px-2.5 py-2">타입</th>
-        <th className="border-r border-slate-300 px-2.5 py-2 text-right">Base</th>
-        <th className="border-r border-slate-300 px-2.5 py-2 text-right">Kill</th>
-        <th className="border-r border-slate-300 px-2.5 py-2 text-right">Total</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">Base</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">Kill</th>
+        <th className="border-r border-slate-300 px-2.5 py-2">Total</th>
         <th className="border-r border-slate-300 px-2.5 py-2">비고 (Remarks)</th>
         <th className="border-r border-slate-300 px-2.5 py-2">최종 수정</th>
-        <th className="px-2.5 py-2 text-right">관리</th>
+        <th className="px-2.5 py-2">관리</th>
       </tr>
     </thead>
   );

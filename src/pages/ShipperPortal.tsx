@@ -36,6 +36,7 @@ import {
   formatClassificationLabel,
   getBbkItems,
   getOogItems,
+  isDryEquipmentType,
   summarizeOogItems,
 } from '../utils/oogCalculator';
 import { MscLogo } from '../components/MscLogo';
@@ -230,6 +231,8 @@ export const ShipperPortal: React.FC = () => {
     );
   }, [equipmentType, lengthCm, widthCm, heightCm, oogWeightTon, quantity, specs, editingOogId]);
 
+  const isDrySelected = isDryEquipmentType(equipmentType);
+
   const oogTotals = useMemo(() => summarizeOogItems(oogItems), [oogItems]);
 
   const serviceOptions = useMemo(() => {
@@ -407,16 +410,15 @@ export const ShipperPortal: React.FC = () => {
           bookingNumber: bookingNumber.trim().toUpperCase(),
           remarks: remarks.trim(),
           lastUpdatedBy: 'SHIPPER',
-          ...(finalOogItems.length > 0 ? { oogItems: finalOogItems } : {}),
-          ...(hasBbkData
+          oog: undefined,
+          oogItems: finalOogItems.length > 0 ? finalOogItems : undefined,
+          bbk: hasBbkData
             ? {
-                bbk: {
-                  frCount: Number(frCount) || 0,
-                  slotKill: Number(slotKill) || 0,
-                  items: finalBbkItems,
-                },
+                frCount: Number(frCount) || 0,
+                slotKill: Number(slotKill) || 0,
+                items: finalBbkItems,
               }
-            : {}),
+            : undefined,
         },
         'SHIPPER'
       );
@@ -579,11 +581,11 @@ export const ShipperPortal: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="flex flex-col items-end gap-1 rounded-2xl bg-white/85 px-4 py-2.5 text-right shadow-2xs ring-1 ring-slate-200/80 backdrop-blur-xs">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="flex flex-col items-end gap-1 rounded-2xl bg-white/85 px-5 py-3 text-right shadow-2xs ring-1 ring-slate-200/80 backdrop-blur-xs">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Active GPC Code
                     </span>
-                    <span className="font-mono text-base font-extrabold text-slate-900">
+                    <span className="font-mono text-3xl font-black tracking-tight text-sky-900">
                       {activeGpc}
                     </span>
                   </div>
@@ -595,11 +597,13 @@ export const ShipperPortal: React.FC = () => {
               {/* Status Banner (no dark-navy GPC square icon) */}
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
                 <div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-600">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="rounded-lg bg-sky-100 px-3 py-1 font-mono text-sm font-extrabold text-sky-800">
                       GPC
                     </span>
-                    <h2 className="text-lg font-bold text-slate-900">{activeGpc}</h2>
+                    <h2 className="font-mono text-4xl font-black tracking-tight text-slate-900">
+                      {activeGpc}
+                    </h2>
                     {loadingBooking ? (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">
                         불러오는 중...
@@ -939,13 +943,13 @@ export const ShipperPortal: React.FC = () => {
                       <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                            <tr className="border-b border-slate-200 bg-slate-50/70 text-center text-[11px] font-semibold text-slate-600">
                               <th className="border-r border-slate-200 px-3 py-2">#</th>
                               <th className="border-r border-slate-200 px-3 py-2">화물명/품목</th>
                               <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">중량 (Ton)</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
-                              <th className="px-3 py-2 text-center">수정 / 삭제</th>
+                              <th className="border-r border-slate-200 px-3 py-2">중량 (Ton)</th>
+                              <th className="border-r border-slate-200 px-3 py-2">수량</th>
+                              <th className="px-3 py-2">수정 / 삭제</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1020,9 +1024,15 @@ export const ShipperPortal: React.FC = () => {
                             </label>
                             <select
                               value={equipmentType}
-                              onChange={(e) =>
-                                setEquipmentType(e.target.value as EquipmentType)
-                              }
+                              onChange={(e) => {
+                                const nextType = e.target.value as EquipmentType;
+                                setEquipmentType(nextType);
+                                if (isDryEquipmentType(nextType)) {
+                                  setLengthCm(0);
+                                  setWidthCm(0);
+                                  setHeightCm(0);
+                                }
+                              }}
                               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
                             >
                               {EQUIPMENT_TYPES.map((eq) => (
@@ -1051,39 +1061,66 @@ export const ShipperPortal: React.FC = () => {
 
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                           <div>
-                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            <label
+                              className={`mb-1.5 block text-xs font-semibold ${
+                                isDrySelected ? 'text-slate-400' : 'text-slate-700'
+                              }`}
+                            >
                               길이 L (cm)
                             </label>
                             <input
                               type="number"
                               min={0}
+                              disabled={isDrySelected}
                               value={lengthCm}
                               onChange={(e) => setLengthCm(Number(e.target.value))}
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                              className={`w-full rounded-xl border px-3 py-2.5 text-sm tabular-nums outline-none transition ${
+                                isDrySelected
+                                  ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                                  : 'border-slate-300 bg-white text-slate-900 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10'
+                              }`}
                             />
                           </div>
                           <div>
-                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            <label
+                              className={`mb-1.5 block text-xs font-semibold ${
+                                isDrySelected ? 'text-slate-400' : 'text-slate-700'
+                              }`}
+                            >
                               너비 W (cm)
                             </label>
                             <input
                               type="number"
                               min={0}
+                              disabled={isDrySelected}
                               value={widthCm}
                               onChange={(e) => setWidthCm(Number(e.target.value))}
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                              className={`w-full rounded-xl border px-3 py-2.5 text-sm tabular-nums outline-none transition ${
+                                isDrySelected
+                                  ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                                  : 'border-slate-300 bg-white text-slate-900 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10'
+                              }`}
                             />
                           </div>
                           <div>
-                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            <label
+                              className={`mb-1.5 block text-xs font-semibold ${
+                                isDrySelected ? 'text-slate-400' : 'text-slate-700'
+                              }`}
+                            >
                               높이 H (cm)
                             </label>
                             <input
                               type="number"
                               min={0}
+                              disabled={isDrySelected}
                               value={heightCm}
                               onChange={(e) => setHeightCm(Number(e.target.value))}
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm tabular-nums text-slate-900 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
+                              className={`w-full rounded-xl border px-3 py-2.5 text-sm tabular-nums outline-none transition ${
+                                isDrySelected
+                                  ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                                  : 'border-slate-300 bg-white text-slate-900 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10'
+                              }`}
                             />
                           </div>
                           <div>
@@ -1160,18 +1197,18 @@ export const ShipperPortal: React.FC = () => {
                       <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                            <tr className="border-b border-slate-200 bg-slate-50/70 text-center text-[11px] font-semibold text-slate-600">
                               <th className="border-r border-slate-200 px-3 py-2">#</th>
                               <th className="border-r border-slate-200 px-3 py-2">POD</th>
                               <th className="border-r border-slate-200 px-3 py-2">장비 타입</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">수량</th>
+                              <th className="border-r border-slate-200 px-3 py-2">수량</th>
                               <th className="border-r border-slate-200 px-3 py-2">L × W × H (cm)</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">중량(t)</th>
+                              <th className="border-r border-slate-200 px-3 py-2">중량(t)</th>
                               <th className="border-r border-slate-200 px-3 py-2">타입</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">Base TEU</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">Kill TEU</th>
-                              <th className="border-r border-slate-200 px-3 py-2 text-right">Total TEU</th>
-                              <th className="px-3 py-2 text-center">수정 / 삭제</th>
+                              <th className="border-r border-slate-200 px-3 py-2">Base TEU</th>
+                              <th className="border-r border-slate-200 px-3 py-2">Kill TEU</th>
+                              <th className="border-r border-slate-200 px-3 py-2">Total TEU</th>
+                              <th className="px-3 py-2">수정 / 삭제</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1195,16 +1232,20 @@ export const ShipperPortal: React.FC = () => {
                                   {item.quantity}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                                  {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                                  {isDryEquipmentType(item.equipmentType)
+                                    ? ''
+                                    : `${item.lengthCm} × ${item.widthCm} × ${item.heightCm}`}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
                                   {item.weightTon}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 font-bold text-slate-800">
-                                  {formatClassificationLabel(
-                                    specs[item.equipmentType]?.sizeGroup ?? 40,
-                                    item.classification
-                                  )}
+                                  {isDryEquipmentType(item.equipmentType)
+                                    ? ''
+                                    : formatClassificationLabel(
+                                        specs[item.equipmentType]?.sizeGroup ?? 40,
+                                        item.classification
+                                      )}
                                 </td>
                                 <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
                                   {item.baseTeu}
@@ -1279,7 +1320,7 @@ export const ShipperPortal: React.FC = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-300 bg-slate-50 text-[11px] font-bold whitespace-nowrap text-slate-700">
+                      <tr className="border-b border-slate-300 bg-slate-50 text-center text-[11px] font-bold whitespace-nowrap text-slate-700">
                         <th className="border-r border-slate-300 px-3 py-2">GPC No.</th>
                         <th className="border-r border-slate-300 px-3 py-2">포워더</th>
                         <th className="border-r border-slate-300 px-3 py-2">BKG No.</th>
@@ -1289,12 +1330,12 @@ export const ShipperPortal: React.FC = () => {
                         <th className="border-r border-slate-300 px-3 py-2">ETD</th>
                         <th className="border-r border-slate-300 px-3 py-2">구분</th>
                         <th className="border-r border-slate-300 px-3 py-2">장비 / FR</th>
-                        <th className="border-r border-slate-300 px-3 py-2 text-right">수량</th>
+                        <th className="border-r border-slate-300 px-3 py-2">수량</th>
                         <th className="border-r border-slate-300 px-3 py-2">제원 (cm)</th>
-                        <th className="border-r border-slate-300 px-3 py-2 text-right">중량(t)</th>
+                        <th className="border-r border-slate-300 px-3 py-2">중량(t)</th>
                         <th className="border-r border-slate-300 px-3 py-2">타입</th>
-                        <th className="border-r border-slate-300 px-3 py-2 text-right">Kill TEU</th>
-                        <th className="border-r border-slate-300 px-3 py-2 text-right">Total TEU</th>
+                        <th className="border-r border-slate-300 px-3 py-2">Kill TEU</th>
+                        <th className="border-r border-slate-300 px-3 py-2">Total TEU</th>
                         <th className="px-3 py-2">비고 (Remarks)</th>
                       </tr>
                     </thead>
@@ -1324,7 +1365,7 @@ export const ShipperPortal: React.FC = () => {
                                     setActiveGpc(rec.gpcNumber);
                                     setSaveSuccess(null);
                                   }}
-                                  className={`hover:underline ${
+                                  className={`font-mono text-2xl font-extrabold tracking-tight hover:underline ${
                                     isCurrent ? 'text-sky-700' : 'text-slate-900'
                                   }`}
                                 >
@@ -1349,8 +1390,14 @@ export const ShipperPortal: React.FC = () => {
                               <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
                                 {rec.sailingDate || '-'}
                               </td>
-                              <td className="border-r border-slate-200 px-3 py-2 font-semibold text-sky-700">
-                                OOG
+                              <td
+                                className={`border-r border-slate-200 px-3 py-2 font-semibold ${
+                                  isDryEquipmentType(item.equipmentType)
+                                    ? 'text-emerald-700'
+                                    : 'text-sky-700'
+                                }`}
+                              >
+                                {isDryEquipmentType(item.equipmentType) ? 'DRY' : 'OOG'}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 font-semibold">
                                 {item.equipmentType}
@@ -1359,16 +1406,20 @@ export const ShipperPortal: React.FC = () => {
                                 {item.quantity}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 tabular-nums">
-                                {item.lengthCm} × {item.widthCm} × {item.heightCm}
+                                {isDryEquipmentType(item.equipmentType)
+                                  ? ''
+                                  : `${item.lengthCm} × ${item.widthCm} × ${item.heightCm}`}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums">
                                 {item.weightTon}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 font-bold">
-                                {formatClassificationLabel(
-                                  specs[item.equipmentType]?.sizeGroup ?? 40,
-                                  item.classification
-                                )}
+                                {isDryEquipmentType(item.equipmentType)
+                                  ? ''
+                                  : formatClassificationLabel(
+                                      specs[item.equipmentType]?.sizeGroup ?? 40,
+                                      item.classification
+                                    )}
                               </td>
                               <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold tabular-nums text-rose-600">
                                 +{item.killTeu}
@@ -1416,7 +1467,7 @@ export const ShipperPortal: React.FC = () => {
                                       setActiveGpc(rec.gpcNumber);
                                       setSaveSuccess(null);
                                     }}
-                                    className={`hover:underline ${
+                                    className={`font-mono text-2xl font-extrabold tracking-tight hover:underline ${
                                       isCurrent ? 'text-sky-700' : 'text-slate-900'
                                     }`}
                                   >

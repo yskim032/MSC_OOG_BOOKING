@@ -375,7 +375,7 @@ export const GpcAdminPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-300 bg-slate-50 text-[11px] font-bold whitespace-nowrap text-slate-700">
+                <tr className="border-b border-slate-300 bg-slate-50 text-center text-[11px] font-bold whitespace-nowrap text-slate-700">
                   <th className="border-r border-slate-300 px-3 py-2.5">발급일시</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">GPC No.</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">포워더</th>
@@ -384,8 +384,8 @@ export const GpcAdminPage: React.FC = () => {
                   <th className="border-r border-slate-300 px-3 py-2.5">ETD</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">POD</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">메모</th>
-                  <th className="border-r border-slate-300 px-3 py-2.5 text-center">고객사 링크</th>
-                  <th className="px-3 py-2.5 text-center">수정 / 삭제</th>
+                  <th className="border-r border-slate-300 px-3 py-2.5">고객사 링크</th>
+                  <th className="px-3 py-2.5">수정 / 삭제</th>
                 </tr>
               </thead>
               <tbody>
@@ -413,7 +413,7 @@ export const GpcAdminPage: React.FC = () => {
                           hour12: false,
                         })}
                       </td>
-                      <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-900">
+                      <td className="border-r border-slate-200 px-3 py-2 font-mono text-2xl font-extrabold tracking-tight text-slate-900">
                         {item.gpcNumber}
                       </td>
                       <td className="border-r border-slate-200 px-3 py-2">
