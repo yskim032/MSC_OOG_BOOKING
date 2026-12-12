@@ -399,6 +399,24 @@ export async function getIssuedGpc(gpcNumber: string): Promise<IssuedGpc | null>
 }
 
 /**
+ * Subscribe to a single issued GPC record in real time.
+ */
+export function subscribeIssuedGpc(
+  gpcNumber: string,
+  onData: (issued: IssuedGpc | null) => void
+): Unsubscribe {
+  const cleanGpc = normalizeGpcNumber(gpcNumber);
+  if (!cleanGpc) {
+    onData(null);
+    return () => {};
+  }
+  const gpcRef = ref(db, `issuedGpcs/${cleanGpc}`);
+  return onValue(gpcRef, (snapshot) => {
+    onData(snapshot.exists() ? (snapshot.val() as IssuedGpc) : null);
+  });
+}
+
+/**
  * Create or update an issued GPC record.
  */
 export async function saveIssuedGpc(
@@ -416,6 +434,17 @@ export async function saveIssuedGpc(
     }
   }
 
+  const nextSpecialNotice =
+    data.specialNotice !== undefined
+      ? data.specialNotice.trim()
+      : (existing?.specialNotice ?? '');
+  const prevSpecialNotice = existing?.specialNotice ?? '';
+  const specialNoticeUpdatedAt = nextSpecialNotice
+    ? nextSpecialNotice !== prevSpecialNotice
+      ? now
+      : data.specialNoticeUpdatedAt || existing?.specialNoticeUpdatedAt || now
+    : '';
+
   const record: IssuedGpc = {
     gpcNumber: cleanGpc,
     forwarderName: data.forwarderName?.trim() ?? '',
@@ -424,6 +453,8 @@ export async function saveIssuedGpc(
     sailingDate: data.sailingDate ?? '',
     pod: data.pod?.trim().toUpperCase() ?? '',
     memo: data.memo?.trim() ?? '',
+    specialNotice: nextSpecialNotice,
+    specialNoticeUpdatedAt,
     issuedAt: data.issuedAt || existing?.issuedAt || now,
     updatedAt: now,
   };

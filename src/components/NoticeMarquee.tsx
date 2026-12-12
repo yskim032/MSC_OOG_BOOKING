@@ -5,12 +5,13 @@ import type { CustomerNotice } from '../types';
 interface NoticeMarqueeProps {
   notices: CustomerNotice[];
   className?: string;
+  variant?: 'gold' | 'blue';
+  speedPxPerSec?: number;
+  badgeLabel?: string;
 }
 
-// Scroll speed in px/sec and gap between consecutive loops (2 seconds)
-const SPEED_PX_PER_SEC = 75;
+const DEFAULT_SPEED_PX_PER_SEC = 75;
 const GAP_SECONDS = 2;
-const GAP_PX = SPEED_PX_PER_SEC * GAP_SECONDS;
 
 const formatNoticeDate = (iso?: string): string => {
   if (!iso) return '';
@@ -23,11 +24,20 @@ const formatNoticeDate = (iso?: string): string => {
   });
 };
 
-export const NoticeMarquee: React.FC<NoticeMarqueeProps> = ({ notices, className = '' }) => {
+export const NoticeMarquee: React.FC<NoticeMarqueeProps> = ({
+  notices,
+  className = '',
+  variant = 'gold',
+  speedPxPerSec = DEFAULT_SPEED_PX_PER_SEC,
+  badgeLabel = 'NOTICE',
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const unitRef = useRef<HTMLDivElement | null>(null);
   const [copiesPerHalf, setCopiesPerHalf] = useState(3);
   const [durationSec, setDurationSec] = useState(24);
+
+  const gapPx = Math.round(speedPxPerSec * GAP_SECONDS);
+  const isBlue = variant === 'blue';
 
   useEffect(() => {
     if (!notices || notices.length === 0) return;
@@ -40,7 +50,7 @@ export const NoticeMarquee: React.FC<NoticeMarqueeProps> = ({ notices, className
       // Ensure each half-track is at least as wide as the container so -50% -> 0% is seamless
       const neededCopies = Math.max(2, Math.ceil(containerW / unitW) + 1);
       const halfWidth = neededCopies * unitW;
-      const nextDuration = Math.max(4, halfWidth / SPEED_PX_PER_SEC);
+      const nextDuration = Math.max(3, halfWidth / speedPxPerSec);
 
       setCopiesPerHalf(neededCopies);
       setDurationSec(Number(nextDuration.toFixed(2)));
@@ -55,37 +65,51 @@ export const NoticeMarquee: React.FC<NoticeMarqueeProps> = ({ notices, className
     if (unitRef.current) observer.observe(unitRef.current);
 
     return () => observer.disconnect();
-  }, [notices]);
+  }, [notices, speedPxPerSec]);
 
   if (!notices || notices.length === 0) return null;
+
+  const containerThemeClass = isBlue
+    ? 'border-blue-400/40 bg-gradient-to-r from-slate-950 via-[#061428] to-slate-950 shadow-[inset_0_0_20px_rgba(59,130,246,0.14)]'
+    : 'border-amber-400/40 bg-gradient-to-r from-slate-950 via-[#161206] to-slate-950 shadow-[inset_0_0_20px_rgba(250,204,21,0.1)]';
+
+  const badgeClass = isBlue
+    ? 'neon-badge-blue border-blue-400/50 bg-blue-500/15'
+    : 'neon-badge-amber border-amber-400/50 bg-amber-500/15';
+
+  const dateClass = isBlue ? 'text-blue-200/80' : 'text-amber-200/80';
+  const textClass = isBlue ? 'neon-text-blue' : 'neon-text-gold';
+  const sepClass = isBlue ? 'neon-badge-blue' : 'neon-badge-amber';
 
   const renderUnitContent = (keyPrefix: string, attachMeasureRef = false) => (
     <div
       key={keyPrefix}
       ref={attachMeasureRef ? unitRef : undefined}
       className="inline-flex shrink-0 items-center"
-      style={{ paddingRight: `${GAP_PX}px` }}
+      style={{ paddingRight: `${gapPx}px` }}
     >
       {notices.map((notice, idx) => {
         const dateLabel = formatNoticeDate(notice.updatedAt);
         return (
           <React.Fragment key={`${keyPrefix}-${notice.id}`}>
             <div className="inline-flex items-center gap-2.5">
-              <span className="neon-badge-amber inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider uppercase">
+              <span
+                className={`${badgeClass} inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold tracking-wider uppercase`}
+              >
                 <Megaphone className="h-3 w-3" />
-                NOTICE
+                {badgeLabel}
               </span>
               {dateLabel && (
-                <span className="tabular-nums text-xs font-medium text-amber-200/80">
+                <span className={`tabular-nums text-xs font-medium ${dateClass}`}>
                   [{dateLabel}]
                 </span>
               )}
-              <span className="neon-text-gold text-sm font-semibold tracking-wide">
+              <span className={`${textClass} text-sm font-semibold tracking-wide`}>
                 {notice.message}
               </span>
             </div>
             {idx < notices.length - 1 && (
-              <span className="neon-badge-amber mx-6 text-xs opacity-75" aria-hidden="true">
+              <span className={`${sepClass} mx-6 text-xs opacity-75`} aria-hidden="true">
                 ✦
               </span>
             )}
@@ -100,9 +124,9 @@ export const NoticeMarquee: React.FC<NoticeMarqueeProps> = ({ notices, className
   return (
     <div
       ref={containerRef}
-      className={`neon-marquee-container no-print relative flex h-10 w-full items-center overflow-hidden border-y border-amber-400/40 bg-gradient-to-r from-slate-950 via-[#161206] to-slate-950 shadow-[inset_0_0_20px_rgba(250,204,21,0.1)] ${className}`}
+      className={`neon-marquee-container no-print relative flex h-10 w-full items-center overflow-hidden border-y ${containerThemeClass} ${className}`}
       role="region"
-      aria-label="선사 고객 공지"
+      aria-label={isBlue ? 'GPC 전용 공지' : '선사 고객 공지'}
     >
       {/* Subtle left & right edge fade */}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-slate-950 to-transparent" />

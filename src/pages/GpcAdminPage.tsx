@@ -9,6 +9,8 @@ import {
   Save,
   ArrowLeft,
   RefreshCw,
+  Megaphone,
+  X,
 } from 'lucide-react';
 import {
   deleteIssuedGpc,
@@ -37,8 +39,14 @@ export const GpcAdminPage: React.FC = () => {
   const [sailingDate, setSailingDate] = useState('');
   const [pod, setPod] = useState('');
   const [memo, setMemo] = useState('');
+  const [specialNotice, setSpecialNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [copiedGpc, setCopiedGpc] = useState<string | null>(null);
+
+  // Inline GPC special notice edit state in table
+  const [inlineNoticeGpc, setInlineNoticeGpc] = useState<string | null>(null);
+  const [inlineNoticeText, setInlineNoticeText] = useState('');
+  const [savingInlineNotice, setSavingInlineNotice] = useState(false);
 
   // Search state
   const [searchGpc, setSearchGpc] = useState('');
@@ -76,6 +84,7 @@ export const GpcAdminPage: React.FC = () => {
     setSailingDate('');
     setPod('');
     setMemo('');
+    setSpecialNotice('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -96,6 +105,8 @@ export const GpcAdminPage: React.FC = () => {
           sailingDate,
           pod,
           memo,
+          specialNotice,
+          specialNoticeUpdatedAt: existingItem?.specialNoticeUpdatedAt,
           issuedAt: existingItem?.issuedAt,
         },
         editingGpc ?? undefined
@@ -115,6 +126,29 @@ export const GpcAdminPage: React.FC = () => {
     setSailingDate(item.sailingDate ?? '');
     setPod(item.pod ?? '');
     setMemo(item.memo ?? '');
+    setSpecialNotice(item.specialNotice ?? '');
+  };
+
+  const handleSaveInlineNotice = async (item: IssuedGpc, nextText: string) => {
+    setSavingInlineNotice(true);
+    try {
+      await saveIssuedGpc({
+        gpcNumber: item.gpcNumber,
+        forwarderName: item.forwarderName,
+        service: item.service,
+        vesselName: item.vesselName,
+        sailingDate: item.sailingDate,
+        pod: item.pod,
+        memo: item.memo,
+        specialNotice: nextText,
+        specialNoticeUpdatedAt: item.specialNoticeUpdatedAt,
+        issuedAt: item.issuedAt,
+      });
+      setInlineNoticeGpc(null);
+      setInlineNoticeText('');
+    } finally {
+      setSavingInlineNotice(false);
+    }
   };
 
   const handleDelete = async (gpc: string) => {
@@ -299,6 +333,20 @@ export const GpcAdminPage: React.FC = () => {
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500"
               />
             </div>
+
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-700">
+                <Megaphone className="h-3.5 w-3.5" />
+                GPC 전용 공지 (고객사 포털 파란색 전광판 / 선택)
+              </label>
+              <input
+                type="text"
+                value={specialNotice}
+                onChange={(e) => setSpecialNotice(e.target.value)}
+                placeholder="이 GPC로 접속한 고객에게만 상단 파란색 전광판으로 표시할 특수 공지를 입력하세요"
+                className="w-full rounded-xl border border-blue-200 bg-blue-50/30 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:bg-white"
+              />
+            </div>
           </div>
 
           <div className="mt-4 flex justify-end gap-2">
@@ -384,6 +432,9 @@ export const GpcAdminPage: React.FC = () => {
                   <th className="border-r border-slate-300 px-3 py-2.5">ETD</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">POD</th>
                   <th className="border-r border-slate-300 px-3 py-2.5">메모</th>
+                  <th className="border-r border-slate-300 px-3 py-2.5 text-blue-700">
+                    GPC 전용 공지 (파란 전광판)
+                  </th>
                   <th className="border-r border-slate-300 px-3 py-2.5">고객사 링크</th>
                   <th className="px-3 py-2.5">수정 / 삭제</th>
                 </tr>
@@ -391,7 +442,7 @@ export const GpcAdminPage: React.FC = () => {
               <tbody>
                 {filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={11} className="px-4 py-12 text-center text-slate-400">
                       발급된 GPC 넘버가 없습니다. 위 입력창에서 새 GPC 넘버를 발급해 주세요.
                     </td>
                   </tr>
@@ -433,6 +484,98 @@ export const GpcAdminPage: React.FC = () => {
                       </td>
                       <td className="border-r border-slate-200 px-3 py-2 text-slate-600">
                         {item.memo || '-'}
+                      </td>
+                      <td className="min-w-[260px] border-r border-slate-200 px-3 py-2">
+                        {inlineNoticeGpc === item.gpcNumber ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={inlineNoticeText}
+                              onChange={(e) => setInlineNoticeText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveInlineNotice(item, inlineNoticeText);
+                                } else if (e.key === 'Escape') {
+                                  setInlineNoticeGpc(null);
+                                  setInlineNoticeText('');
+                                }
+                              }}
+                              placeholder="GPC 전용 메시지 입력..."
+                              className="w-full min-w-[180px] rounded border border-blue-400 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-blue-100"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveInlineNotice(item, inlineNoticeText)}
+                              disabled={savingInlineNotice}
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              <Check className="h-3 w-3" /> 저장
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInlineNoticeGpc(null);
+                                setInlineNoticeText('');
+                              }}
+                              className="inline-flex shrink-0 items-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100"
+                              title="취소"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : item.specialNotice ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="max-w-[260px] truncate font-medium text-blue-700" title={item.specialNotice}>
+                                {item.specialNotice}
+                              </div>
+                              {item.specialNoticeUpdatedAt && (
+                                <div className="text-[10px] tabular-nums text-slate-400">
+                                  {new Date(item.specialNoticeUpdatedAt).toLocaleDateString('ko-KR', {
+                                    year: 'numeric',
+                                    month: '2-digit',
+                                    day: '2-digit',
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInlineNoticeGpc(item.gpcNumber);
+                                  setInlineNoticeText(item.specialNotice ?? '');
+                                }}
+                                className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100"
+                                title="전용 공지 편집"
+                              >
+                                편집
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveInlineNotice(item, '')}
+                                disabled={savingInlineNotice}
+                                className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 hover:bg-rose-100 disabled:opacity-50"
+                                title="전용 공지 삭제"
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInlineNoticeGpc(item.gpcNumber);
+                              setInlineNoticeText('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-dashed border-blue-300 bg-blue-50/40 px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
+                          >
+                            <Plus className="h-3 w-3" /> 전용 공지 입력
+                          </button>
+                        )}
                       </td>
                       <td className="border-r border-slate-200 px-3 py-2 text-center">
                         <button

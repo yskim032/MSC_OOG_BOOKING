@@ -18,6 +18,7 @@ import {
   subscribeBookingsByForwarder,
   subscribeCustomerNotices,
   subscribeEquipmentSpecs,
+  subscribeIssuedGpc,
   subscribeServices,
 } from '../firebase';
 import type {
@@ -110,6 +111,15 @@ export const ShipperPortal: React.FC = () => {
       unsubNotices();
     };
   }, []);
+
+  // Subscribe to the active GPC's issued metadata (for real-time GPC special notice updates)
+  useEffect(() => {
+    if (!activeGpc) return;
+    const unsubIssued = subscribeIssuedGpc(activeGpc, (issued) => {
+      if (issued) setIssuedMeta(issued);
+    });
+    return () => unsubIssued();
+  }, [activeGpc]);
 
   // Support ?gpc=GPCKR123 deep-link (validated against issuedGpcs)
   useEffect(() => {
@@ -488,6 +498,21 @@ export const ShipperPortal: React.FC = () => {
       </header>
 
       <NoticeMarquee notices={customerNotices} />
+
+      {activeGpc && issuedMeta?.specialNotice?.trim() && (
+        <NoticeMarquee
+          notices={[
+            {
+              id: `gpc-${activeGpc}`,
+              message: issuedMeta.specialNotice.trim(),
+              updatedAt: issuedMeta.specialNoticeUpdatedAt || issuedMeta.updatedAt || '',
+            },
+          ]}
+          variant="blue"
+          speedPxPerSec={105}
+          badgeLabel={`${activeGpc} NOTICE`}
+        />
+      )}
 
       <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
         {!activeGpc ? (

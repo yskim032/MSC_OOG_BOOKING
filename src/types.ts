@@ -113,6 +113,8 @@ export interface IssuedGpc {
   sailingDate?: string;
   pod?: string;
   memo?: string;
+  specialNotice?: string;
+  specialNoticeUpdatedAt?: string;
   issuedAt: string;
   updatedAt: string;
 }
